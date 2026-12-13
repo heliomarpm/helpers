@@ -1,3 +1,11 @@
+# [0.6.0](https://github.com/heliomarpm/helpers/compare/v0.5.1...v0.6.0) (2026-12-13)
+
+
+### Features
+
+* **format:** ✨ aprimorar módulo de formatação ([f90bb41](https://github.com/heliomarpm/helpers/commit/f90bb41470a79900907034aa1497659cf44bb3a3))
+* **utils:** ✨ add uuidv7 support and improve document generators ([bb14a64](https://github.com/heliomarpm/helpers/commit/bb14a6437f31cd3daf503037765c85b46ebc4488))
+
 ## [0.5.1](https://github.com/heliomarpm/helpers/compare/v0.5.0...v0.5.1) (2025-09-29)
 
 
