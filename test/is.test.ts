@@ -348,9 +348,9 @@ describe("Is", () => {
 				configurable: true,
 			});
 
-			expect(Is.plataform.macOS).toBe(true);
-			expect(Is.plataform.windowsOS).toBe(false);
-			expect(Is.plataform.linuxOS).toBe(false);
+			expect(Is.platform.macOS).toBe(true);
+			expect(Is.platform.windowsOS).toBe(false);
+			expect(Is.platform.linuxOS).toBe(false);
 		});
 
 		it("should return true on Windows OS", () => {
@@ -359,9 +359,9 @@ describe("Is", () => {
 				configurable: true,
 			});
 
-			expect(Is.plataform.macOS).toBe(false);
-			expect(Is.plataform.windowsOS).toBe(true);
-			expect(Is.plataform.linuxOS).toBe(false);
+			expect(Is.platform.macOS).toBe(false);
+			expect(Is.platform.windowsOS).toBe(true);
+			expect(Is.platform.linuxOS).toBe(false);
 		});
 
 		it("should return true Linux OS", () => {
@@ -370,9 +370,9 @@ describe("Is", () => {
 				configurable: true,
 			});
 
-			expect(Is.plataform.macOS).toBe(false);
-			expect(Is.plataform.windowsOS).toBe(false);
-			expect(Is.plataform.linuxOS).toBe(true);
+			expect(Is.platform.macOS).toBe(false);
+			expect(Is.platform.windowsOS).toBe(false);
+			expect(Is.platform.linuxOS).toBe(true);
 		});
 	});
 
@@ -395,8 +395,8 @@ describe("Is", () => {
 				value: "ia32",
 				configurable: true,
 			});
-			expect(Is.plataform.arch_x86).toBe(true);
-			expect(Is.plataform.arch_x64).toBe(false);
+			expect(Is.platform.arch_x86).toBe(true);
+			expect(Is.platform.arch_x64).toBe(false);
 		});
 
 		it("returns false when process.arch is not ia32", () => {
@@ -405,8 +405,8 @@ describe("Is", () => {
 				configurable: true,
 			});
 
-			expect(Is.plataform.arch_x86).toBe(false);
-			expect(Is.plataform.arch_x64).toBe(true);
+			expect(Is.platform.arch_x86).toBe(false);
+			expect(Is.platform.arch_x64).toBe(true);
 		});
 	});
 
@@ -429,8 +429,8 @@ describe("Is", () => {
 				value: "arm",
 				configurable: true,
 			});
-			expect(Is.plataform.arch_Arm).toBe(true);
-			expect(Is.plataform.arch_Arm64).toBe(false);
+			expect(Is.platform.arch_Arm).toBe(true);
+			expect(Is.platform.arch_Arm64).toBe(false);
 		});
 
 		it("returns false when process.arch is not arm64", () => {
@@ -439,8 +439,8 @@ describe("Is", () => {
 				configurable: true,
 			});
 
-			expect(Is.plataform.arch_x86).toBe(false);
-			expect(Is.plataform.arch_Arm64).toBe(true);
+			expect(Is.platform.arch_x86).toBe(false);
+			expect(Is.platform.arch_Arm64).toBe(true);
 		});
 	});
 
@@ -656,9 +656,10 @@ describe("Is", () => {
 			expect(Is.odd(0)).toBe(false);
 		});
 
-		it("should return true for NaN and Infinity values", () => {
-			expect(Is.odd(Number.NaN)).toBe(true);
-			expect(Is.odd(Number.POSITIVE_INFINITY)).toBe(true);
+		it("should return false for NaN, Infinity and non-integer values", () => {
+			expect(Is.odd(Number.NaN)).toBe(false);
+			expect(Is.odd(Number.POSITIVE_INFINITY)).toBe(false);
+			expect(Is.odd(1.5)).toBe(false);
 		});
 	});
 
@@ -673,6 +674,7 @@ describe("Is", () => {
 			expect(Is.even(1)).toBe(false);
 			expect(Is.even(3)).toBe(false);
 			expect(Is.even(9)).toBe(false);
+			expect(Is.even(2.5)).toBe(false);
 		});
 
 		it("should return false for NaN and Infinity values", () => {
@@ -692,12 +694,20 @@ describe("Is", () => {
 	});
 
 	describe("uuid", () => {
-		it("should return true for a valid UUID with lowercase letters", () => {
-			expect(Is.uuid(Utils.generateUUIDv4().toLowerCase())).toBe(true);
+		it("should return true for a valid UUID v4 with lowercase letters", () => {
+			expect(Is.uuid(Utils.UUIDv4().toLowerCase())).toBe(true);
 		});
 
-		it("should return true for a valid UUID with uppercase letters", () => {
-			expect(Is.uuid(Utils.generateUUIDv4().toUpperCase())).toBe(true);
+		it("should return true for a valid UUID v4 with uppercase letters", () => {
+			expect(Is.uuid(Utils.UUIDv4().toUpperCase())).toBe(true);
+		});
+
+		it("should return true for a valid UUID v7 with lowercase letters", () => {
+			expect(Is.uuid(Utils.UUIDv7().toLowerCase())).toBe(true);
+		});
+
+		it("should return true for a valid UUID v7 with uppercase letters", () => {
+			expect(Is.uuid(Utils.UUIDv7().toUpperCase())).toBe(true);
 		});
 
 		it("should return false for an invalid UUID with extra characters", () => {
@@ -806,13 +816,13 @@ describe("Is", () => {
 			expect(Is.promise(thenable)).toBe(true);
 		});
 
-		it("returns false for objects with only then method", () => {
-			const fakePromise = {
+		it("returns true for objects with only a then method (thenable)", () => {
+			const thenable = {
 				then: () => {
 					/* empty */
 				},
 			};
-			expect(Is.promise(fakePromise)).toBe(false);
+			expect(Is.promise(thenable)).toBe(true);
 		});
 
 		it("returns false for objects with only catch method", () => {
