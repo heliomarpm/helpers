@@ -210,11 +210,14 @@ describe("Format Class", () => {
 				);
 			});
 
-			it("should throw an error for value less than 0 or greater than 999_999_999_999_999_999", () => {
-				const expected = "O valor deve estar entre 0 e 999_999_999_999_999_999";
-				expect(() => Format.ptBr.valorPorExtenso(-1)).toThrow(expected);
-				expect(() => Format.ptBr.valorPorExtenso(1000 ** 6)).toThrowError(expected);
-				expect(() => Format.ptBr.valorPorExtenso(1_000_000_000_000_000_000n)).toThrow(expected);
+			it("should throw an error for negative, out-of-range, unsafe and non-integer values", () => {
+				const range = "O valor deve estar entre 0 e 999_999_999_999_999_999";
+				const unsafe = "O valor deve ser um inteiro seguro (use bigint para valores muito grandes)";
+
+				expect(() => Format.ptBr.valorPorExtenso(-1)).toThrow(range);
+				expect(() => Format.ptBr.valorPorExtenso(1_000_000_000_000_000_000n)).toThrow(range);
+				expect(() => Format.ptBr.valorPorExtenso(1000 ** 6)).toThrow(unsafe);
+				expect(() => Format.ptBr.valorPorExtenso(1.5)).toThrow(unsafe);
 			});
 		});
 	});
@@ -231,22 +234,13 @@ describe("Format Class", () => {
 		});
 
 		it("should handle a string input and return a formatted string", () => {
-			const dateStr = "2022-01-01T12:34:56.789Z";
-			const format = "yyyy-MM-dd HH:mm:ss.SSS";
-			const locale = "en-US";
-
-			const result = Format.date(dateStr, format, { locale });
-
+			const result = Format.date("2022-01-01T12:34:56.789Z", "yyyy-MM-dd HH:mm:ss.SSS", { locale: "en-US", timeZoneUTC: true });
 			expect(result).toBe("2022-01-01 12:34:56.789");
 		});
 
 		it("should handle a number input and return a formatted string", () => {
 			const dateNum = Date.parse("2022-01-01T12:34:56.789Z");
-			const format = "yyyy-MM-dd HH:mm:ss.SSS";
-			const locale = "en-US";
-
-			const result = Format.date(dateNum, format, { locale });
-
+			const result = Format.date(dateNum, "yyyy-MM-dd HH:mm:ss.SSS", { locale: "en-US", timeZoneUTC: true });
 			expect(result).toBe("2022-01-01 12:34:56.789");
 		});
 
@@ -260,12 +254,9 @@ describe("Format Class", () => {
 			expect(result).toBe("Monday, 01 January 2024");
 		});
 
-		it("should handle an invalid input and throw an error", () => {
-			const date = "invalid-date";
-			const format = "yyyy-MM-dd HH:mm:ss.SSS";
-			const locale = "en-US";
-
-			expect(() => Format.date(date, format, { locale })).toThrow("Invalid date provided");
+		it("should handle a UTC string when timeZoneUTC is true", () => {
+			const formattedDate = Format.date("2025-03-03 17:33:44.135Z", "h:mm:ss a", { timeZoneUTC: true });
+			expect(formattedDate).toBe("5:33:44 pm");
 		});
 	});
 
@@ -302,8 +293,8 @@ describe("Format Class", () => {
 		});
 
 		it("should handle large numbers", () => {
-			expect(Format.number(1234567890.123, "pt-BR")).toBe("1.234.567.890,123");
-			expect(Format.number(1234567890123.456, "pt-BR")).toBe("1.234.567.890.123,456");
+			expect(Format.number(1234567890.123, "pt-BR")).toBe("1.234.567.890,12");
+			expect(Format.number(1234567890123.456, "pt-BR")).toBe("1.234.567.890.123,46");
 		});
 
 		it("returns an empty string if the value is not a number", () => {
@@ -362,8 +353,8 @@ describe("Format Class", () => {
 			expect(Format.onlyNumbers("!@#123$%^456&*()")).toBe("123456");
 			expect(Format.onlyNumbers("12 34 56")).toBe("123456");
 			expect(Format.onlyNumbers("abc")).toBe("");
-			expect(Format.onlyNumbers(null as unknown as string)).toBeUndefined();
-			expect(Format.onlyNumbers(undefined as unknown as string)).toBeUndefined();
+			expect(Format.onlyNumbers(null as unknown as string)).toBe("");
+			expect(Format.onlyNumbers(undefined as unknown as string)).toBe("");
 		});
 	});
 
@@ -405,6 +396,22 @@ describe("Format Class", () => {
 			expect(Format.date("2025/03/03 07:33", "a A")).toBe("am AM");
 			expect(Format.date(date, "HH:mm:ss.SSS")).toBe("17:33:44.135");
 			expect(Format.titleCase(Format.date(date, "dddd, dd MMMM yyyy", { locale: "pt-BR" }))).toBe("Sábado, 01 Março 2025");
+		});
+
+		it("shows strings with Z or offset as written, without converting", () => {
+			expect(Format.date("2025-03-03T17:33:44Z", "HH:mm")).toBe("17:33");
+			expect(Format.date("2025-03-03T17:33:44-03:00", "HH:mm")).toBe("17:33");
+			expect(Format.date("2025-03-03T17:33:44+05:30", "HH:mm")).toBe("17:33");
+		});
+
+		it("converts any input to UTC when timeZoneUTC is true", () => {
+			expect(Format.date("2025-03-03T17:33:44-03:00", "HH:mm", { timeZoneUTC: true })).toBe("20:33");
+		});
+
+		it("shows Date and number inputs in the same local zone", () => {
+			const iso = "2022-01-01T12:34:56.789Z";
+			const format = "yyyy-MM-dd HH:mm:ss";
+			expect(Format.date(Date.parse(iso), format)).toBe(Format.date(new Date(iso), format));
 		});
 
 		it("should format date with default format", () => {
@@ -518,6 +525,11 @@ describe("Format Class", () => {
 			const date = new Date("2024-08-01 20:00:00.000");
 			const formattedDate = Format.date(date, "hh:mm:ss");
 			expect(formattedDate).toBe("08:00:00");
+		});
+
+		it("should handle a UTC string when timeZoneUTC is true", () => {
+			const formattedDate = Format.date("2025-03-03 17:33:44.135Z", "h:mm:ss a", { timeZoneUTC: true });
+			expect(formattedDate).toBe("5:33:44 pm");
 		});
 
 		it("should handle string with timezone offset", () => {

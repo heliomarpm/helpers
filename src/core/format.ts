@@ -1,3 +1,49 @@
+import { parseDateInfo } from "./internal/parse-date";
+
+// Aceita {name}, {user.name} e {0}; espaços dentro das chaves são tolerados: { name }
+const _NAMED_PLACEHOLDER = /\{\s*([\w$]+(?:\.[\w$]+)*)\s*\}/g;
+const _POSITIONAL_PLACEHOLDER = /\{(\d+)\}/g;
+
+const _interpolateNamed = (template: string, values: Record<string, unknown>): string =>
+	template.replace(_NAMED_PLACEHOLDER, (_match, path: string) => {
+		let current: unknown = values;
+
+		// Só propriedades próprias: {constructor}, {toString} e {__proto__} nunca resolvem
+		for (const key of path.split(".")) {
+			if (current === null || typeof current !== "object" || !Object.hasOwn(current, key)) {
+				throw new Error(`Placeholder "${path}" not found in values`);
+			}
+			current = (current as Record<string, unknown>)[key];
+		}
+
+		if (current === null || current === undefined) {
+			throw new Error(`Placeholder "${path}" has no value`);
+		}
+
+		return String(current);
+	});
+
+const _interpolatePositional = (template: string, variables: Array<string | number>): string => {
+	const indexes = [...template.matchAll(_POSITIONAL_PLACEHOLDER)].map((match) => Number(match[1]));
+
+	if (indexes.length === 0) throw new Error("No placeholders found in template");
+	if (Math.max(...indexes) >= variables.length) throw new Error("Placeholder index out of range");
+
+	return template.replace(_POSITIONAL_PLACEHOLDER, (_match, index: string) => String(variables[Number(index)]));
+};
+
+function _interpolate(template: string, values: Record<string, unknown>): string;
+function _interpolate(template: string, ...variables: Array<string | number>): string;
+function _interpolate(template: string, ...args: unknown[]): string {
+	if (!template) return "";
+	if (args.length === 0) return template;
+
+	const [first] = args;
+	const isNamed = args.length === 1 && typeof first === "object" && first !== null && !Array.isArray(first);
+
+	return isNamed ? _interpolateNamed(template, first as Record<string, unknown>) : _interpolatePositional(template, args as Array<string | number>);
+}
+
 /**
  * Format - A collection of formatting utilities for strings, numbers, and dates.
  *
@@ -26,24 +72,36 @@ export const Format = {
 	 */
 	ptBr: {
 		/**
-		 * Formata um CNPJ.
+		 * Formata um CNPJ, numérico ou alfanumérico (formato vigente desde 01/07/2026).
+		 *
+		 * Aceita o valor com ou sem máscara, em maiúsculas ou minúsculas.
+		 * As 12 primeiras posições (raiz + ordem) podem ter letras e números;
+		 * as 2 últimas (dígitos verificadores) são sempre numéricas.
+		 * Esta função apenas formata: não valida os dígitos verificadores (use `Is.cnpj`).
 		 *
 		 * @param {string} value O valor a ser formatado.
 		 * @param {string} fallback O valor a ser retornado caso o valor informado esteja incorreto.
-		 * @returns {string} O CNPJ formatado.
+		 * @returns {string} O CNPJ formatado, sempre com letras em maiúsculo.
 		 *
 		 * @example
 		 * ```ts
-		 * const cnpj = Format.ptBr.cnpj('12345678000195'); // Output: '12.345.678/0001-95'
+		 * Format.ptBr.cnpj('12345678000195'); // Output: '12.345.678/0001-95'
+		 * Format.ptBr.cnpj('12ABC34501DE35'); // Output: '12.ABC.345/01DE-35'
+		 * Format.ptBr.cnpj('12.abc.345/01de-35'); // Output: '12.ABC.345/01DE-35'
+		 * Format.ptBr.cnpj('123', 'inválido'); // Output: 'inválido'
 		 * ```
 		 */
 		cnpj: (value: string, fallback = "CNPJ com formato incorreto!"): string => {
-			const number = Format.onlyNumbers(value);
+			const clean = String(value ?? "")
+				.replace(/[^0-9A-Za-z]/g, "")
+				.toUpperCase();
 
-			if (number?.length !== 14) {
+			// 12 posições alfanuméricas + 2 dígitos verificadores numéricos
+			if (!/^[0-9A-Z]{12}\d{2}$/.test(clean)) {
 				return fallback;
 			}
-			return number.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
+
+			return clean.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
 		},
 
 		/**
@@ -102,10 +160,11 @@ export const Format = {
 		 *
 		 * @example
 		 * ```ts
-		 * const telefone1 = Format.ptBr.telefone('33987654321'); // Output: '33 98765-4321'
-		 * const telefone2 = Format.ptBr.telefone('987654321', '11'); // Output: '11 98765-4321'
-		 * const telefone3 = Format.ptBr.telefone('87654321', '11'); // Output: '11 8765-4321'
-		 * const telefone4 = Format.ptBr.telefone('87654321'); // Output: 'Telefone está incorreto!'
+		 * Format.ptBr.telefone('33987654321'); // '33 98765-4321'
+		 * Format.ptBr.telefone('987654321', '11'); // '11 98765-4321'
+		 * Format.ptBr.telefone('87654321', '11'); // '11 8765-4321'
+		 * Format.ptBr.telefone('87654321'); // '8765-4321' (sem DDD, formata como número local)
+		 * Format.ptBr.telefone('123'); // 'Telefone com formato incorreto!'
 		 * ```
 		 *
 		 * @see https://en.wikipedia.org/wiki/Telephone_numbers_in_Brazil
@@ -130,93 +189,113 @@ export const Format = {
 		},
 
 		/**
-		 * Converte um valor em uma string escrita por extenso.
+		 * Converte um número inteiro em uma string escrita por extenso (pt-BR).
 		 *
-		 * @param value O valor a ser convertido.
+		 * Regra do "e" entre grupos: usado antes do último grupo quando ele é
+		 * menor que 100 ou uma centena redonda ("mil e duzentos", "um milhão e um").
+		 *
+		 * @param value Inteiro entre 0 e 999_999_999_999_999_999. Acima de 2^53, use bigint.
 		 * @returns Uma string com o valor escrito por extenso.
+		 * @throws {Error} Se o valor não for inteiro ou estiver fora do intervalo.
 		 *
 		 * @example
 		 * ```ts
-		 * 	Format.valorPorExtenso(1000); // Output: "mil"
-		 * 	Format.valorPorExtenso(1000000); // Output: "um milhão"
-		 * 	Format.valorPorExtenso(1000000000); // Output: "um bilhão"
-		 * 	Format.valorPorExtenso(1000000001); // Output: "um bilhão e um"
-		 *  Format.valorPorExtenso(2_000_000_000_000_000); // Output: "dois quatrilhões"
+		 * Format.ptBr.valorPorExtenso(0); // "zero"
+		 * Format.ptBr.valorPorExtenso(100); // "cem"
+		 * Format.ptBr.valorPorExtenso(1000); // "mil"
+		 * Format.ptBr.valorPorExtenso(1200); // "mil e duzentos"
+		 * Format.ptBr.valorPorExtenso(1234); // "mil duzentos e trinta e quatro"
+		 * Format.ptBr.valorPorExtenso(1_000_000); // "um milhão"
+		 * Format.ptBr.valorPorExtenso(2_500_000); // "dois milhões e quinhentos mil"
+		 * Format.ptBr.valorPorExtenso(1_000_000_001); // "um bilhão e um"
+		 * Format.ptBr.valorPorExtenso(2_000_000_000_000_000); // "dois quatrilhões"
 		 * ```
 		 */
 		valorPorExtenso: (value: number | bigint): string => {
-			if (value < 0 || value >= 1000 ** 6) {
+			if (typeof value === "number" && !Number.isSafeInteger(value)) {
+				throw new Error("O valor deve ser um inteiro seguro (use bigint para valores muito grandes)");
+			}
+
+			const big = BigInt(value);
+
+			if (big < 0n || big >= 1000n ** 6n) {
 				throw new Error("O valor deve estar entre 0 e 999_999_999_999_999_999");
 			}
 
-			const units = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove"];
-			const tens = ["", "dez", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
-			const tensMore = ["onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+			if (big === 0n) return "zero";
+
+			const units = ["", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove"];
+			const teens = ["dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+			const tens = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
 			const hundreds = ["", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos", "oitocentos", "novecentos"];
-			const scales = ["", "mil", "milhão", "bilhão", "trilhão", "quatrilhão"];
+			// [singular, plural] por escala; o índice 0 (unidades) não tem nome
+			const scales = [
+				["", ""],
+				["mil", "mil"],
+				["milhão", "milhões"],
+				["bilhão", "bilhões"],
+				["trilhão", "trilhões"],
+				["quatrilhão", "quatrilhões"],
+			];
 
-			// Converte centenas, dezenas e unidades
-			const convertHundreds = (num: number): string => {
-				if (num === 0) return "";
-				if (num === 100) return "cem";
+			// 1..999 por extenso
+			const convertGroup = (n: number): string => {
+				if (n === 100) return "cem";
 
-				const hundred = Math.floor(num / 100);
-				const ten = Math.floor((num % 100) / 10);
-				const unit = num % 10;
-				let result = "";
+				const parts: string[] = [];
+				const rest = n % 100;
 
-				if (hundred > 0) {
-					result += hundreds[hundred] + (ten > 0 || unit > 0 ? " e " : "");
+				if (n >= 100) parts.push(hundreds[Math.floor(n / 100)]);
+
+				if (rest > 0) {
+					if (rest < 10) {
+						parts.push(units[rest]);
+					} else if (rest < 20) {
+						parts.push(teens[rest - 10]);
+					} else {
+						const ten = tens[Math.floor(rest / 10)];
+						const unit = rest % 10;
+						parts.push(unit ? `${ten} e ${units[unit]}` : ten);
+					}
 				}
 
-				if (ten === 1 && unit > 0) {
-					result += tensMore[unit - 1];
-				} else {
-					if (ten > 0) {
-						result += tens[ten] + (unit > 0 ? " e " : "");
-					}
-					if (unit > 0) {
-						result += units[unit];
-					}
-				}
-
-				return result;
+				return parts.join(" e ");
 			};
 
-			if (value === 0) return units[0];
-
-			let result = "";
-			const bigValue = typeof value === "bigint" ? value : BigInt(value);
-			const parts: bigint[] = [];
-
-			for (let i = 0; i < scales.length; i++) {
-				const divisor = BigInt(1000) ** BigInt(i);
-				parts[i] = (bigValue / divisor) % BigInt(1000);
+			// Grupos de 3 dígitos: [unidades, milhares, milhões, ...]
+			const groups: number[] = [];
+			for (let rest = big; rest > 0n; rest /= 1000n) {
+				groups.push(Number(rest % 1000n));
 			}
 
-			for (let i = scales.length - 1; i >= 0; i--) {
-				const part = Number(parts[i]); // seguro, pois part < 1000
-				if (part > 0) {
-					if (result) result += part < 101 ? " e " : " ";
+			// Leitura da maior para a menor escala, ignorando grupos zerados
+			const words: string[] = [];
+			for (let i = groups.length - 1; i >= 0; i--) {
+				const group = groups[i];
+				if (group === 0) continue;
 
-					if (i === 1 && part === 1) {
-						result += "mil";
-					} else {
-						result += convertHundreds(part) + (i > 0 ? ` ${scales[i]}` : "");
-					}
-
-					if (part > 1 && (i === 2 || i === 3 || i === 4 || i === 5)) {
-						result = result.replace(/ão$/, "ões");
-					}
+				if (i === 0) {
+					words.push(convertGroup(group));
+				} else if (i === 1 && group === 1) {
+					words.push("mil"); // "mil", e não "um mil"
+				} else {
+					words.push(`${convertGroup(group)} ${scales[i][group === 1 ? 0 : 1]}`);
 				}
 			}
 
-			return result.trim().replace(/\s+/g, " ");
+			if (words.length === 1) return words[0];
+
+			// "e" antes do último grupo se ele for < 100 ou centena redonda
+			const lastGroup = groups[groups.findIndex((g) => g > 0)];
+			const connector = lastGroup < 100 || lastGroup % 100 === 0 ? " e " : " ";
+
+			return `${words.slice(0, -1).join(" ")}${connector}${words.at(-1)}`;
 		},
 	},
 
 	/**
 	 * Formats a Date object into a string according to the specified format.
+	 *
 	 * Supported formats are:
 	 * - 'a': 'am' or 'pm' in lowercase
 	 * - 'A': 'AM' or 'PM' in uppercase
@@ -230,24 +309,28 @@ export const Format = {
 	 * - 'yyyy': four-digit year (2024)
 	 * - 'yy': two-digit year (24)
 	 * - 'MMMM': full month name (January, February, ...)
-	 * - 'MMM': full month name abbreviated month (Jan, Feb, ...)
+	 * - 'MMM': abbreviated month name (Jan, Feb, ...)
 	 * - 'MM': two-digit month (01-12)
 	 * - 'M': month (1-12)
-	 * - 'dddd': full weekday name (Sun, Mon, ...)
+	 * - 'dddd': full weekday name (Sunday, Monday, ...)
 	 * - 'ddd': abbreviated weekday name (Sun, Mon, ...)
 	 * - 'dd': two-digit day (01-31)
 	 * - 'd': day (1-31)
+	 * - '[text]': literal, uninterpreted (eg.: 'dd [de] MMMM')
 	 *
 	 * @param {Date|string|number} date - The date to format.
 	 * @param {string} format - The desired format for the output string.
-	 * @param {string} options - Options for formatting. These include:
+	 * @param {object} [options] - Options for formatting:
 	 * - `locale`: The locale to use for formatting. Defaults to "default".
-	 * - `timeZoneUTC`: Whether to use UTC time zone. Defaults to false.
+	 * - `timeZoneUTC`: converts the date to UTC before formatting. Defaults to `false`.
+	 *   Without it, strings with `Z` or an offset are shown as written (no conversion);
+	 *   `Date` and `number` inputs, which have no written form, are shown in the local time zone.
 	 * @returns {string} The date formatted as a string.
 	 *
 	 * @example
 	 * ```ts
-	 * Format.date('2025-03-02', 'dddd, dd MMMM yyyy', 'en-US'); // Output: 'Sunday, 02 March 2025'
+	 * Format.date('2025-03-02', 'dddd, dd MMMM yyyy', { locale: 'en-US' }); // 'Sunday, 02 March 2025'
+	 * Format.date('2025-03-02', 'dd [de] MMMM [de] yyyy', { locale: 'pt-BR' }); // '02 de março de 2025'
 	 * ```
 	 *
 	 * @see https://www.w3schools.com/jsref/jsref_tolocalestring.asp
@@ -256,35 +339,17 @@ export const Format = {
 	date: (date: Date | string | number, format: string, options: { locale?: Intl.LocalesArgument; timeZoneUTC?: boolean } = {}): string => {
 		const { locale = "default", timeZoneUTC = false } = options;
 
-		let dateValue: Date;
+		const parsed = parseDateInfo(date);
+		if (parsed === null) throw new Error("Invalid date provided");
+
+		// O fuso de exibição vem só da opção; o tipo da entrada não altera o resultado
+		let dateValue = parsed.date;
 		let useUTC = timeZoneUTC;
 
-		try {
-			if (date instanceof Date) {
-				// construtor Date => local time
-				if (useUTC) dateValue = new Date(date.getTime());
-				else dateValue = new Date(date);
-			} else if (typeof date === "number") {
-				// timestamp => UTC
-				dateValue = new Date(date);
-				useUTC = true;
-			} else {
-				const raw = date.trim();
-
-				// se contém Z ou offset explícito => UTC
-				if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw)) {
-					dateValue = new Date(raw);
-					useUTC = true;
-				} else {
-					// senão => local
-					const normalized = raw.replace(/-/g, "/").replace(/T/g, " ");
-					dateValue = new Date(normalized);
-				}
-			}
-
-			if (Number.isNaN(dateValue.getTime())) throw new Error();
-		} catch {
-			throw new Error("Invalid date provided");
+		// String com Z/offset: exibe a hora como foi escrita, sem converter para o fuso da máquina
+		if (!timeZoneUTC && parsed.offsetMinutes !== null) {
+			dateValue = new Date(dateValue.getTime() + parsed.offsetMinutes * 60_000);
+			useUTC = true;
 		}
 
 		// Funções para extrair valores coerentes
@@ -303,64 +368,72 @@ export const Format = {
 		const ampm = hour < 12 ? "am" : "pm";
 
 		// nomes localizados
-		const opts = { timeZone: useUTC ? "UTC" : undefined } as const;
-		const monthName = new Intl.DateTimeFormat(locale, { month: "long", ...opts }).format(dateValue);
-		const shortMonthName = new Intl.DateTimeFormat(locale, { month: "short", ...opts }).format(dateValue);
-		const dayName = new Intl.DateTimeFormat(locale, { weekday: "long", ...opts }).format(dateValue);
-		const shortDayName = new Intl.DateTimeFormat(locale, { weekday: "short", ...opts }).format(dateValue);
+		// const opts = { timeZone: useUTC ? "UTC" : undefined } as const;
+		// const monthName = new Intl.DateTimeFormat(locale, { month: "long", ...opts }).format(dateValue);
+		// const shortMonthName = new Intl.DateTimeFormat(locale, { month: "short", ...opts }).format(dateValue);
+		// const dayName = new Intl.DateTimeFormat(locale, { weekday: "long", ...opts }).format(dateValue);
+		// const shortDayName = new Intl.DateTimeFormat(locale, { weekday: "short", ...opts }).format(dateValue);
 
-		const map: { [key: string]: string } = {
-			a: ampm,
-			A: ampm.toUpperCase(),
-			hh: hr12.toString().padStart(2, "0"),
-			h: hr12.toString(),
-			HH: hour.toString().padStart(2, "0"),
-			H: hour.toString(),
-			mm: String(min).padStart(2, "0"),
-			ss: String(sec).padStart(2, "0"),
-			SSS: String(ms).padStart(3, "0"),
-			yyyy: year.toString(),
-			yy: year.toString().slice(-2),
-			MMMM: monthName,
-			MMM: shortMonthName.slice(0, 3),
-			MM: String(month + 1).padStart(2, "0"),
-			M: String(month + 1),
-			dddd: dayName,
-			ddd: shortDayName.slice(0, 3),
-			dd: String(day).padStart(2, "0"),
-			d: String(day),
+		const intlOpts = { timeZone: useUTC ? "UTC" : undefined } as const;
+		const nameOf = (field: "month" | "weekday", style: "long" | "short"): string => new Intl.DateTimeFormat(locale, { [field]: style, ...intlOpts }).format(dateValue);
+
+		// Cada token é resolvido sob demanda: só cria Intl se o formato usar nomes
+		const map: Record<string, () => string> = {
+			a: () => ampm,
+			A: () => ampm.toUpperCase(),
+			hh: () => String(hr12).padStart(2, "0"),
+			h: () => String(hr12),
+			HH: () => String(hour).padStart(2, "0"),
+			H: () => String(hour),
+			mm: () => String(min).padStart(2, "0"),
+			ss: () => String(sec).padStart(2, "0"),
+			SSS: () => String(ms).padStart(3, "0"),
+			yyyy: () => String(year),
+			yy: () => String(year).slice(-2),
+			MMMM: () => nameOf("month", "long"),
+			MMM: () => nameOf("month", "short").slice(0, 3),
+			MM: () => String(month + 1).padStart(2, "0"),
+			M: () => String(month + 1),
+			dddd: () => nameOf("weekday", "long"),
+			ddd: () => nameOf("weekday", "short").slice(0, 3),
+			dd: () => String(day).padStart(2, "0"),
+			d: () => String(day),
 		};
 
-		return format.replace(/a|A|hh|h|HH|H|mm|ss|SSS|yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d/g, (matched) => map[matched]);
+		// Texto entre colchetes é literal; os demais tokens são resolvidos pelo map
+		return format.replace(/\[([^\]]*)\]|a|A|hh|h|HH|H|mm|ss|SSS|yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d/g, (matched: string, literal?: string) => literal ?? map[matched]());
 	},
 
 	/**
 	 * Formats a number as a currency string.
-	 * Defaults to Brazilian Real (BRL) and Portuguese (Brazil) locale (pt-BR). eg: R$ 1.234,56
+	 * Defaults to Brazilian Real (BRL) and pt-BR locale.
 	 *
 	 * @param value - The number to format.
-	 * @param options - Options for formatting. These include the locale and currency.
+	 * @param options - Optional `locale` and `currency`.
 	 * @returns A string representing the formatted currency.
-	 * @throws {Error} If the value is not a number.
+	 * @throws {Error} If the value is not a number or bigint.
 	 *
 	 * @example
-	 * ```js
-	 * Format.currency(123456.78); // 'R$ 123.456,78'Format.currency(1234.56);
-	 * // Output: R$ 1.234,56
+	 * ```ts
+	 * Format.currency(1234.56); // 'R$ 1.234,56'
+	 * Format.currency(1234.56, { currency: 'USD' }); // 'US$ 1.234,56'
+	 * Format.currency(1234.56, { locale: 'en-US', currency: 'USD' }); // '$1,234.56'
 	 * ```
 	 *
 	 * @see https://www.w3schools.com/jsref/jsref_tolocalestring.asp
 	 * @category Format.currency
 	 */
-	currency: (value: number, options: { locale: Intl.LocalesArgument; currency: string } = { locale: "pt-BR", currency: "BRL" }): string => {
+	currency: (value: number | bigint, options: { locale?: Intl.LocalesArgument; currency?: string } = {}): string => {
+		const { locale = "pt-BR", currency = "BRL" } = options;
+
 		if (typeof value !== "number" && typeof value !== "bigint") throw new Error("Value must be a number or bigint");
 
-		const result = value.toLocaleString(options.locale, { style: "currency", currency: options.currency });
-		return result.replace(/\u00A0/gu, " "); // Substitui o espaço não quebrável (\u00A0) por um espaço comum
+		// Troca o espaço não quebrável (\u00A0) por um espaço comum
+		return value.toLocaleString(locale, { style: "currency", currency }).replace(/\u00A0/gu, " ");
 	},
 
 	/**
-	 * Formats a number with at least two decimal places, using the specified locale.
+	 * Formats a number with exactly two decimal places, using the specified locale.
 	 *
 	 * @param value - The number to format.
 	 * @param locale - The locale to use for formatting. Defaults to "default".
@@ -368,9 +441,9 @@ export const Format = {
 	 *
 	 * @example
 	 * ```ts
-	 * Format.number(123.456, "pt-BR"); // Output: "123,46"
-	 * Format.number(123.45); // Output: "123.45"
-	 * Format.number(123); // Output: "123"
+	 * Format.number(123.456, "pt-BR"); // "123,46"
+	 * Format.number(123, "pt-BR"); // "123,00"
+	 * Format.number(1234.5, "en-US"); // "1,234.50"
 	 * ```
 	 *
 	 * @see https://www.w3schools.com/jsref/jsref_tolocalestring.asp
@@ -379,7 +452,7 @@ export const Format = {
 	number: (value: number | bigint, locale: Intl.LocalesArgument = "default"): string => {
 		if (typeof value !== "number" && typeof value !== "bigint") throw new Error("Value must be a number or bigint");
 
-		return value.toLocaleString(locale, { minimumFractionDigits: 2 });
+		return value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 	},
 
 	/**
@@ -405,10 +478,12 @@ export const Format = {
 	 *
 	 * @example
 	 * ```ts
-	 * abbreviateNumber(1_500); // '1.50K'
-	 * abbreviateNumber(2_000_000); // '2.00M'
-	 * abbreviateNumber(123_456_789, {fractionDigits: 1}); // '123.5M'
-	 * abbreviateNumber(1e33, {removeEndZero: false}); // '1.00D'
+	 * Format.abbreviateNumber(1_500); // '1.5K'
+	 * Format.abbreviateNumber(2_000_000); // '2M'
+	 * Format.abbreviateNumber(999_999); // '1M'
+	 * Format.abbreviateNumber(-1_500); // '-1.5K'
+	 * Format.abbreviateNumber(123_456_789, { fractionDigits: 1 }); // '123.5M'
+	 * Format.abbreviateNumber(1e33, { removeEndZero: false }); // '1.00D'
 	 * ```
 	 *
 	 * @see https://en.wikipedia.org/wiki/Metric_prefix
@@ -417,37 +492,45 @@ export const Format = {
 	 * @category Format.abbreviateNumber
 	 */
 	abbreviateNumber: (value: number | bigint, { fractionDigits = 2, removeEndZero = true } = {}): string => {
-		const abbreviations = [
-			{ threshold: 1e33, suffix: "D" }, // 1 decillion
-			{ threshold: 1e30, suffix: "N" }, // 1 nonillion
-			{ threshold: 1e27, suffix: "O" }, // 1 octillion
-			{ threshold: 1e24, suffix: "Se" }, // 1 septillion
-			{ threshold: 1e21, suffix: "S" }, // 1 sextillion
-			{ threshold: 1e18, suffix: "Qi" }, // 1 quintillion
-			{ threshold: 1e15, suffix: "Q" }, // 1 quadrillion
-			{ threshold: 1e12, suffix: "T" }, // 1 trillion
-			{ threshold: 1e9, suffix: "B" }, // 1 billion
-			{ threshold: 1e6, suffix: "M" }, // 1 million
-			{ threshold: 1e3, suffix: "K" }, // 1 thousand
-		];
-
 		if (typeof value !== "number" && typeof value !== "bigint") throw new Error("Value must be a number or bigint");
 
-		const abbreviation = abbreviations.find(({ threshold }) => value >= threshold);
+		const tiers = [
+			{ threshold: 1e3, suffix: "K" }, // thousand
+			{ threshold: 1e6, suffix: "M" }, // million
+			{ threshold: 1e9, suffix: "B" }, // billion
+			{ threshold: 1e12, suffix: "T" }, // trillion
+			{ threshold: 1e15, suffix: "Q" }, // quadrillion
+			{ threshold: 1e18, suffix: "Qi" }, // quintillion
+			{ threshold: 1e21, suffix: "S" }, // sextillion
+			{ threshold: 1e24, suffix: "Se" }, // septillion
+			{ threshold: 1e27, suffix: "O" }, // octillion
+			{ threshold: 1e30, suffix: "N" }, // nonillion
+			{ threshold: 1e33, suffix: "D" }, // decillion
+		];
 
-		if (abbreviation) {
-			let abbreviatedValue = (Number(value) / abbreviation.threshold).toFixed(fractionDigits);
+		const num = Number(value);
+		if (!Number.isFinite(num)) return String(value);
 
-			// Optionally remove trailing zeros
-			if (removeEndZero) {
-				abbreviatedValue = abbreviatedValue.replace(/\.?0*$/, "");
-			}
+		const abs = Math.abs(num);
+		let tier = tiers.findLastIndex(({ threshold }) => abs >= threshold);
 
-			return `${abbreviatedValue}${abbreviation.suffix}`;
+		// Abaixo de mil: devolve o número como está
+		if (tier === -1) return value.toString();
+
+		let text = (abs / tiers[tier].threshold).toFixed(fractionDigits);
+
+		// O arredondamento pode "estourar" a faixa (999.999K -> 1000.00K): sobe uma faixa
+		if (Number(text) >= 1000 && tier < tiers.length - 1) {
+			tier++;
+			text = (abs / tiers[tier].threshold).toFixed(fractionDigits);
 		}
 
-		// Return the original number as a string if no abbreviation is applicable
-		return value.toString();
+		// Só remove zeros à direita da parte decimal; nunca de inteiros
+		if (removeEndZero && text.includes(".")) {
+			text = text.replace(/\.?0+$/, "");
+		}
+
+		return `${num < 0 ? "-" : ""}${text}${tiers[tier].suffix}`;
 	},
 
 	/**
@@ -463,7 +546,7 @@ export const Format = {
 	 * ```
 	 * @category Format.onlyNumbers
 	 */
-	onlyNumbers: (value: string): string => value?.replace(/\D/g, ""),
+	onlyNumbers: (value: string): string => String(value ?? "").replace(/\D/g, ""),
 
 	/**
 	 * Pads a number with leading zeros to match the number of digits in a given maximum value.
@@ -481,7 +564,7 @@ export const Format = {
 	 * @category Format.padZerosByRef
 	 */
 	padZerosByRef(value: number, refValue: number): string {
-		const numDigits = Math.floor(Math.log10(refValue) + 1);
+		const numDigits = String(Math.abs(Math.trunc(refValue))).length;
 		return value.toString().padStart(numDigits, "0");
 	},
 
@@ -527,12 +610,15 @@ export const Format = {
 	 *
 	 * ```ts
 	 * Format.slugify('Hello, world!'); // 'hello-world'
+	 * Format.slugify('Ação de Inverno!'); // 'acao-de-inverno'
 	 * ```
 	 *
 	 * @category Format.slugify
 	 */
 	slugify(str: string): string {
-		return str
+		return String(str ?? "")
+			.normalize("NFD")
+			.replace(/[\u0300-\u036f]/g, "") // remove os acentos
 			.toLowerCase()
 			.replace(/[^a-z0-9]+/g, "-")
 			.replace(/^-+|-+$/g, "");
@@ -551,29 +637,25 @@ export const Format = {
 	 *
 	 * @example
 	 * ```js
-	 * maskIt('1234567890', '*', 2, 5); // '12*****90'
-	 * maskIt('1234567890', '#', 3); // '123########'
+	 * Format.maskIt('1234567890', '*', 2, 5); // '12***67890'
+	 * Format.maskIt('1234567890', '#', 3); // '123#######'
 	 * ```
 	 *
 	 * @category Format.maskIt
 	 */
 	maskIt(value: string, maskChar = "*", startIndex = 0, finalIndex: number | null = null): string {
-		let startIndexNum = Number.parseInt(startIndex.toString(), 10);
-		let finalIndexNum = Number.parseInt(finalIndex?.toString() || value.length.toString(), 10);
-
-		if (startIndexNum > value.length) startIndexNum = value.length - 1;
-		if (finalIndexNum > value.length) finalIndexNum = value.length;
-
-		if (startIndexNum < 0 || startIndexNum > finalIndexNum) {
-			throw new Error("Invalid start or final index");
-		}
-
 		if (maskChar.length !== 1) {
 			throw new Error("maskChar must be a single character");
 		}
 
-		const maskedSubstring = maskChar.repeat(finalIndexNum - startIndexNum);
-		return value.slice(0, startIndexNum) + maskedSubstring + value.slice(finalIndexNum);
+		const start = Math.trunc(startIndex);
+		const end = Math.min(finalIndex == null ? value.length : Math.trunc(finalIndex), value.length);
+
+		if (start < 0 || start > end) {
+			throw new Error("Invalid start or final index");
+		}
+
+		return value.slice(0, start) + maskChar.repeat(end - start) + value.slice(end);
 	},
 
 	/**
@@ -601,7 +683,7 @@ export const Format = {
 
 		const effectiveVisibleChars = visibleChars <= 0 ? 1 : visibleChars;
 
-		return text.replace(/([a-zA-Z0-9]+)/g, (match) => {
+		return text.replace(/[\p{L}\p{N}]+/gu, (match) => {
 			if (match.length <= effectiveVisibleChars) {
 				return match;
 			}
@@ -639,40 +721,34 @@ export const Format = {
 	},
 
 	/**
-	 * Interpolates a template string with the provided variables.
+	 * Interpolates a template with named or positional placeholders.
 	 *
-	 * @param {string} template - The template string to interpolate.
-	 * @param {...string | number} variables - The variables to interpolate into the template.
-	 * @returns {string} The interpolated template string.
+	 * **Named**: pass a single object. Placeholders are `{name}` or `{user.name}` (nested paths);
+	 * spaces inside the braces are allowed (`{ name }`). Only the object's own properties are read.
+	 * Unused keys are ignored.
 	 *
-	 * @throws {Error} If a placeholder index is out of range of the provided variables.
+	 * **Positional**: pass the values as arguments. Placeholders are `{0}`, `{1}`, ...
+	 *
+	 * @param template - The template string.
+	 * @param values - An object with the named values, or the positional values.
+	 * @returns The interpolated string.
+	 *
+	 * @throws {Error} Named: if a placeholder is missing from the object or its value is `null`/`undefined`.
+	 * @throws {Error} Positional: if an index is out of range, or if values are given but the template has no placeholders.
+	 *
 	 * @example
-	 * ```js
-	 * interpolate('Hello, {0}!', 'World'); // 'Hello, World!'
-	 * interpolate('The sum of {0} and {1} is {2}.', 1, 2, 3); // 'The sum of 1 and 2 is 3.'
+	 * ```ts
+	 * // Named
+	 * Format.interpolate('Hello, {name}!', { name: 'John' }); // 'Hello, John!'
+	 * Format.interpolate('{user.name} is {user.age} years old', { user: { name: 'Ana', age: 30 } }); // 'Ana is 30 years old'
+	 * Format.interpolate('Hi, { name }!', { name: 'John', unused: 1 }); // 'Hi, John!'
+	 * Format.interpolate('Hello, {name}!', {}); // throws: Placeholder "name" not found in values
+	 *
+	 * // Positional
+	 * Format.interpolate('The sum of {0} and {1} is {2}.', 1, 2, 3); // 'The sum of 1 and 2 is 3.'
 	 * ```
 	 *
 	 * @category Format.interpolate
 	 */
-	interpolate: (template: string, ...variables: Array<string | number>): string => {
-		if (!template) return "";
-		if (variables.length === 0) return template;
-
-		// Encontra todos os índices usados no template
-		const matches = template.match(/{(\d+)}/g) || [];
-		const indexes = matches.map((m) => Number.parseInt(m.replace(/[{}]/g, ""), 10));
-
-		if (indexes.length > 0) {
-			const maxIndex = Math.max(...indexes);
-			if (maxIndex >= variables.length) {
-				throw new Error("Placeholder index out of range");
-			}
-		}
-
-		if (indexes.length === 0 && variables.length > 0) {
-			throw new Error("No placeholders found in template");
-		}
-
-		return template.replace(/{(\d+)}/g, (_, index) => (index < variables.length ? String(variables[index]) : `{${index}}`));
-	},
+	interpolate: _interpolate,
 };
