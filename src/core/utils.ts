@@ -365,7 +365,7 @@ export const Utils = {
 			const existing = _hasOwn(current, key) ? current[key] : undefined;
 
 			if (existing === null || typeof existing !== "object") {
-				current[key] = /^\d+$/.test(keys[i + 1]) ? [] : {};
+				current[key] = /^\d+$/.test(keys[i + 1]) ? [] : Object.create(null);
 			}
 			current = current[key] as Record<string, unknown>;
 		}
