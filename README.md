@@ -33,7 +33,7 @@
 
 ### Requirements
 
-- Node.js v20+ (or a modern browser; `Is.platform` returns `false` outside Node)
+- Node.js v24+ (or a modern browser; `Is.platform` returns `false` outside Node)
 
 ## 🚀 Features
 
@@ -44,7 +44,7 @@
 - Brazilian helpers: CPF, CNPJ (numeric and alphanumeric), CEP, phone, amount in words
 - Fully typed with TypeScript
 - Zero dependencies
-- CommonJS and ES Module support
+- CommonJS, ES Module, and Browser / CDN support
 
 ## 📦 Installation
 

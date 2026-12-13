@@ -5,7 +5,7 @@ layout: home
 hero:
   name: Helpers
   text: 
-  tagline: A utility for NodeJS App with many useful features
+  tagline: A zero-dependency TypeScript/JavaScript utility library for Node.js and browsers
   
   actions:
     - theme: brand

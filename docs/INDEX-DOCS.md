@@ -14,7 +14,7 @@
 
 ### Requirements
 
-- Node.js v20+ (or a modern browser; `Is.platform` returns `false` outside Node)
+- Node.js v24+ (or a modern browser; `Is.platform` returns `false` outside Node)
 
 ## 🚀 Features
  
@@ -25,7 +25,7 @@
 - Brazilian helpers: CPF, CNPJ (numeric and alphanumeric), CEP, phone, amount in words
 - Fully typed with TypeScript
 - Zero dependencies
-- CommonJS and ES Module support
+- CommonJS, ES Module, and Browser / CDN support
 
 ## 📦 Installation
 
@@ -35,6 +35,28 @@ You can install the library using `npm` or `yarn`:
 npm i @heliomarpm/helpers
 # or
 yarn add @heliomarpm/helpers
+```
+
+### CDN (Browser / Vanilla JS)
+
+**ES Module (`<script type="module">`):**
+
+```html
+<script type="module">
+  import { Format, Is, To, Utils } from 'https://cdn.jsdelivr.net/npm/@heliomarpm/helpers/+esm';
+
+  console.log(Format.ptBr.cpf('12345678901'));
+</script>
+```
+
+**Classic `<script>` tag (exposes global `helpers`):**
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/@heliomarpm/helpers"></script>
+<script>
+  console.log(helpers.Format.ptBr.cpf('12345678901'));
+  console.log(helpers.Is.cpf('111.222.333-00'));
+</script>
 ```
 
 ## 🔧 Basic Usage
