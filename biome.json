@@ -20,9 +20,9 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "performance": {
-        "recommended": true
+        "preset": "recommended"
       },
       "complexity": {
         "noForEach": "off"
