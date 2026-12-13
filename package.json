@@ -1,6 +1,6 @@
 {
   "name": "@heliomarpm/helpers",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "A zero-dependency TypeScript/JavaScript utility library for Node.js and browsers",
   "type": "module",
   "sideEffects": false,
