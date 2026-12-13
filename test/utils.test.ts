@@ -1,6 +1,4 @@
-// biome-ignore-all lint/suspicious/noExplicitAny: false positive
-// biome-ignore-all lint/style/noNonNullAssertion: false positive
-import { afterEach, beforeAll, beforeEach, describe, expect, it, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Is, Utils } from "../src";
 
@@ -41,13 +39,6 @@ describe("Utils", () => {
 			{ name: "Charlie", age: 35 },
 			{ name: "Alice", age: 30 },
 		];
-
-		it("deve retornar ordem atual se nenhuma propriedade for fornecida", () => {
-			const unsorted = [...data].sort(Utils.sortByProps("not-a-property"));
-			expect(unsorted[0].name).toBe("Bob");
-			expect(unsorted[1].name).toBe("Charlie");
-			expect(unsorted[2].name).toBe("Alice");
-		});
 
 		it("deve retornar ordem atual se nenhuma propriedade for fornecida", () => {
 			const unsorted = [...data].sort(Utils.sortBy("not-a-property"));
@@ -250,21 +241,21 @@ describe("Utils", () => {
 		});
 	});
 
-	describe("generateUUIDv4 Function", () => {
+	describe("UUIDv4 Function", () => {
 		it("should generate a valid GUID", () => {
-			const guid = Utils.generateUUIDv4();
+			const guid = Utils.UUIDv4();
 			expect(guid).toMatch(/^\w{8}-\w{4}-\w{4}-\w{4}-\w{12}$/);
 		});
 
 		it("should generate unique UUIDs", () => {
-			const guid1 = Utils.generateUUIDv4();
-			const guid2 = Utils.generateUUIDv4();
+			const guid1 = Utils.UUIDv4();
+			const guid2 = Utils.UUIDv4();
 
 			expect(guid1).not.toBe(guid2);
 		});
 
 		it("should generate a string of correct length", () => {
-			const guid = Utils.generateUUIDv4();
+			const guid = Utils.UUIDv4();
 
 			expect(guid.length).toBe(36);
 		});
@@ -274,7 +265,7 @@ describe("Utils", () => {
 			const numberOfUUIDs = 100;
 
 			for (let i = 0; i < numberOfUUIDs; i++) {
-				const uuid = Utils.generateUUIDv4();
+				const uuid = Utils.UUIDv4();
 				uuids.add(uuid);
 			}
 
@@ -285,7 +276,7 @@ describe("Utils", () => {
 			const mockUUID = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
 			vi.spyOn(crypto, "randomUUID").mockReturnValue(mockUUID);
 
-			const result = Utils.generateUUIDv4();
+			const result = Utils.UUIDv4();
 
 			expect(result).toBe(mockUUID);
 			expect(crypto.randomUUID).toHaveBeenCalledOnce();
@@ -296,7 +287,7 @@ describe("Utils", () => {
 
 			vi.stubGlobal("crypto.randomUUID", undefined);
 
-			const result = Utils.generateUUIDv4();
+			const result = Utils.UUIDv4();
 
 			// Verifica formato UUIDv4
 			expect(result).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
@@ -311,7 +302,7 @@ describe("Utils", () => {
 
 			vi.stubGlobal("crypto.randomUUID", undefined);
 
-			const uuid = Utils.generateUUIDv4();
+			const uuid = Utils.UUIDv4();
 			const parts = uuid.split("-");
 
 			// Verifica versão (4) no terceiro grupo
@@ -327,49 +318,70 @@ describe("Utils", () => {
 			const originalCrypto = global.crypto;
 			vi.stubGlobal("crypto", undefined);
 
-			expect(() => Utils.generateUUIDv4()).toThrow("Crypto API not available.");
+			expect(() => Utils.UUIDv4()).toThrow("Secure crypto API not available.");
 
 			vi.stubGlobal("crypto", originalCrypto);
 		});
 	});
 
-	describe("Crypto Helper function", () => {
-		let key: CryptoKey;
-
-		beforeAll(async () => {
-			key = await Utils.crypto.generateKey();
+	describe("UUIDv7 (monotonic)", () => {
+		beforeEach(() => {
+			vi.restoreAllMocks();
 		});
 
-		test("should generate a valid key", async () => {
-			expect(key).toBeDefined();
-			expect(key.type).toBe("secret");
-			expect(key.algorithm.name).toBe("AES-GCM");
+		it("should generate a valid UUIDv7 format", () => {
+			const id = Utils.UUIDv7();
+
+			expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 		});
 
-		test("should encrypt and decrypt text", async () => {
-			const originalText = "secret message correct";
-			const encryptedText = await Utils.crypto.encrypt(originalText, key);
+		it("should be lexicographically sortable by creation time", () => {
+			const ids = Array.from({ length: 100 }, () => Utils.UUIDv7());
+			const sorted = [...ids].sort();
 
-			expect(encryptedText).toBeDefined();
-			expect(typeof encryptedText).toBe("string");
-			expect(encryptedText.length).toBeGreaterThan(0);
-
-			const decryptedText = await Utils.crypto.decrypt(encryptedText, key);
-			expect(decryptedText).toBe(originalText);
+			expect(ids).toEqual(sorted);
 		});
 
-		test("should fail to decrypt text with another key", async () => {
-			const originalText = "secret message";
-			const encryptedText = await Utils.crypto.encrypt(originalText, key);
+		it("should be monotonic when generated in the same millisecond", () => {
+			vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
 
-			const anotherKey = await Utils.crypto.generateKey();
+			const ids = [Utils.UUIDv7(), Utils.UUIDv7(), Utils.UUIDv7(), Utils.UUIDv7()];
 
-			await expect(Utils.crypto.decrypt(encryptedText, anotherKey)).rejects.toThrow();
+			const sorted = [...ids].sort();
+
+			expect(ids).toEqual(sorted);
 		});
 
-		test("should fail to decrypt invalid text", async () => {
-			const invalidText = "invalid text";
-			await expect(Utils.crypto.decrypt(invalidText, key)).rejects.toThrow();
+		it("should increment sequence when timestamp does not change", () => {
+			vi.spyOn(Date, "now").mockReturnValue(123456789);
+
+			const first = Utils.UUIDv7();
+			const second = Utils.UUIDv7();
+
+			expect(first).not.toEqual(second);
+			expect(first < second).toBe(true);
+		});
+
+		it("should reset sequence when timestamp changes", () => {
+			const now = vi.spyOn(Date, "now");
+
+			now.mockReturnValue(1000);
+			const first = Utils.UUIDv7();
+
+			now.mockReturnValue(1001);
+			const second = Utils.UUIDv7();
+
+			expect(first < second).toBe(true);
+		});
+
+		it("should throw error when crypto API is not available", () => {
+			const originalCrypto = globalThis.crypto;
+			// @ts-expect-error – forçando cenário inválido
+			delete globalThis.crypto;
+
+			expect(() => Utils.UUIDv7()).toThrow("Secure crypto API not available");
+
+			globalThis.crypto = originalCrypto;
 		});
 	});
 
@@ -404,19 +416,19 @@ describe("Utils", () => {
 			expect(() => Utils.months({ locale: " invalid-locale " })).toThrow();
 		});
 
-		it("should return month names in default locale", () => {
+		it("should return short month names in default locale", () => {
 			const result = Utils.months({ month: "short" });
 			expect(result.length).toBe(12);
 		});
 
-		it("should return month names in specific locale (pt-BR)", () => {
+		it("should return short month names in specific locale (pt-BR)", () => {
 			const result = Utils.months({ month: "short", locale: "pt-BR" });
 			expect(result.length).toBe(12);
 			expect(result[0]).toBe("Jan.");
 			expect(result[11]).toBe("Dez.");
 		});
 
-		it("should return month names in specific locale (en-US)", () => {
+		it("should return short month names in specific locale (en-US)", () => {
 			const result = Utils.months({ month: "short", locale: "en-US" });
 			expect(result.length).toBe(12);
 			expect(result[0]).toBe("Jan");
@@ -430,7 +442,7 @@ describe("Utils", () => {
 			expect(result[11]).toBe("Déc.");
 		});
 
-		it("should throw an error with invalid locale", () => {
+		it("should throw an error with invalid locale for short month names", () => {
 			expect(() => Utils.months({ locale: " invalid-locale " })).toThrow();
 		});
 	});
@@ -567,14 +579,25 @@ describe("Utils", () => {
 			expect(onRetry).toHaveBeenCalledTimes(2);
 		});
 
-		it("should throw error if retries is 0", async () => {
-			const fn = async () => 1 / 0;
-			await expect(Utils.retry(fn, { retries: 0 })).rejects.toThrowError("Retry attempts exhausted");
+		it("should make one attempt when retries is 0 (minimum of one)", async () => {
+			const fn = vi.fn(async () => "ok");
+			await expect(Utils.retry(fn, { retries: 0 })).resolves.toBe("ok");
+			expect(fn).toHaveBeenCalledTimes(1);
 		});
 
-		it("should throw error if delay is 0", async () => {
-			const fn = async () => "success";
-			await expect(Utils.retry(fn, { delay: 0 })).rejects.toThrowError("The 'delay' parameter must be greater than 0.");
+		it("should treat retries as the total number of attempts", async () => {
+			const fn = vi.fn(async () => {
+				throw new Error("fail");
+			});
+			await expect(Utils.retry(fn, { retries: 3, delay: 1 })).rejects.toThrow("fail");
+			expect(fn).toHaveBeenCalledTimes(3);
+		});
+
+		it("should accept delay 0 and reject negative or NaN delays", async () => {
+			await expect(Utils.retry(async () => "success", { delay: 0 })).resolves.toBe("success");
+			const message = "The 'delay' parameter must be a non-negative number.";
+			await expect(Utils.retry(async () => "success", { delay: -1 })).rejects.toThrowError(message);
+			await expect(Utils.retry(async () => "success", { delay: Number.NaN })).rejects.toThrowError(message);
 		});
 	});
 
@@ -706,7 +729,7 @@ describe("Utils", () => {
 			const context = {
 				value: 42,
 				// skipcq: JS-0323
-				method(this: any) {
+				method(this: { value: number }) {
 					return this.value;
 				},
 			};
@@ -1369,7 +1392,15 @@ describe("Utils", () => {
 		});
 
 		it("should throw an error when given a negative size", () => {
-			expect(() => Utils.chunk([1, 2, 3], -2)).toThrowError("Chunk size must be greater than 0");
+			expect(() => Utils.chunk([1, 2, 3], -2)).toThrowError("Chunk size must be a positive integer");
+		});
+
+		it("should throw an error when the size is not a positive integer", () => {
+			const message = "Chunk size must be a positive integer";
+			expect(() => Utils.chunk([1, 2, 3], -2)).toThrowError(message);
+			expect(() => Utils.chunk([1, 2, 3], 0)).toThrowError(message);
+			expect(() => Utils.chunk([1, 2, 3], 2.5)).toThrowError(message);
+			expect(() => Utils.chunk([1, 2, 3], Number.NaN)).toThrowError(message);
 		});
 	});
 

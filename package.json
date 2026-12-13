@@ -1,10 +1,26 @@
 {
   "name": "@heliomarpm/helpers",
   "version": "0.5.1",
-  "description": "A utility for NodeJS App with many useful features",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "description": "A zero-dependency TypeScript/JavaScript utility library for Node.js and browsers",
   "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "jsdelivr": "./dist/index.global.js",
+  "unpkg": "./dist/index.global.js",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
   "author": "Heliomar P. Marques",
   "license": "MIT",
   "bugs": {
@@ -18,6 +34,9 @@
   "files": [
     "dist/**/*"
   ],
+  "engines": {
+    "node": ">=24"
+  },
   "keywords": [
     "helpers",
     "helper",
@@ -42,7 +61,9 @@
     "test:c": "vitest --no-watch --coverage",
     "prepare": "husky && echo 'Hooks configurados!'",
     "prebuild": "rimraf dist",
-    "build": "tsc -p tsconfig.prod.json",
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "verify:pkg": "publint && attw --pack && node scripts/smoke-dist.mjs",
     "release:test": "semantic-release --dry-run --no-ci",
     "predocs": "typedoc",
     "docs": "vitepress build .docs",
@@ -51,26 +72,29 @@
     "postclean": "npm cache clean --force"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.2.4",
-    "@commitlint/cli": "^19.8.1",
-    "@commitlint/config-conventional": "^19.8.1",
-    "@semantic-release/changelog": "^6.0.3",
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@biomejs/biome": "^2.6.11",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@semantic-release/changelog": "^7.0.0",
     "@semantic-release/commit-analyzer": "^13.0.1",
-    "@semantic-release/git": "^10.0.1",
-    "@semantic-release/github": "^11.0.6",
-    "@semantic-release/npm": "^12.0.2",
-    "@vitest/coverage-v8": "^3.2.4",
-    "commitizen": "^4.3.1",
-    "cz-conventional-changelog": "^3.3.0",
+    "@semantic-release/git": "^11.0.1",
+    "@semantic-release/github": "^12.0.11",
+    "@semantic-release/npm": "^13.2.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "commitizen": "^5.0.1",
+    "cz-conventional-changelog": "^4.0.0",
     "husky": "^9.1.7",
-    "lint-staged": "^16.1.6",
-    "rimraf": "^6.0.1",
-    "semantic-release": "^24.2.8",
-    "typedoc": "^0.28.12",
-    "typedoc-vitepress-theme": "^1.1.2",
-    "typescript": "^5.9.2",
+    "lint-staged": "^17.7.0",
+    "publint": "^0.3.25",
+    "rimraf": "^6.1.5",
+    "semantic-release": "^25.0.9",
+    "tsdown": "^0.23.10",
+    "typedoc": "^0.28.20",
+    "typedoc-vitepress-theme": "^1.1.4",
+    "typescript": "^6.0.3",
     "vitepress": "^1.6.4",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   },
   "lint-staged": {
     "*.{ts,js,mts,json,jsonc,yml}": [
@@ -95,7 +119,7 @@
       "body-max-line-length": [
         1,
         "always",
-        100
+        200
       ]
     }
   }

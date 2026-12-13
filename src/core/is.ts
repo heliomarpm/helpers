@@ -1,3 +1,5 @@
+import { parseDate } from "./internal/parse-date";
+
 /**
  * Operating System Enums
  *
@@ -21,16 +23,51 @@ export enum eArchitecture {
 	Arm64 = "arm64",
 }
 
-const _EMAIL_REGEX = new RegExp(
-	// parte local
-	"^(?!\\.)[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+(?<!\\.)" +
-		// @
-		"@" +
-		// domínio
-		"(?!-)[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*" +
-		// TLD no mínimo 2 letras
-		"\\.[A-Za-z]{2,}$"
-);
+const _EMAIL_REGEX = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
+
+const _proc = (): { platform?: string; arch?: string } | undefined => (globalThis as { process?: { platform?: string; arch?: string } }).process;
+
+/**
+ * Platform - utilities to check the operating system and processor architecture.
+ * Fora do Node (ex.: browser) todos os valores retornam `false`.
+ *
+ * @example
+ * ```ts
+ * import { Is } from '@heliomarpm/helpers';
+ * Is.platform.windowsOS; // true | false
+ * Is.platform.arch_x64; // true | false
+ * ```
+ */
+const _platform = {
+	/** Verifies that it's running on the Windows OS. */
+	get windowsOS(): boolean {
+		return _proc()?.platform === eOS.Windows;
+	},
+	/** Verifies that it's running on the Linux OS. */
+	get linuxOS(): boolean {
+		return _proc()?.platform === eOS.Linux;
+	},
+	/** Verifies that it's running on the Mac OS. */
+	get macOS(): boolean {
+		return _proc()?.platform === eOS.MacOS;
+	},
+	/** Check if the processor architecture is ia32. */
+	get arch_x86(): boolean {
+		return _proc()?.arch === eArchitecture.x86;
+	},
+	/** Check if the processor architecture is x64. */
+	get arch_x64(): boolean {
+		return _proc()?.arch === eArchitecture.x64;
+	},
+	/** Check if the processor architecture is arm. */
+	get arch_Arm(): boolean {
+		return _proc()?.arch === eArchitecture.Arm;
+	},
+	/** Check if the processor architecture is arm64. */
+	get arch_Arm64(): boolean {
+		return _proc()?.arch === eArchitecture.Arm64;
+	},
+};
 
 /**
  * Is - A collection of type-checking and validation utilities.
@@ -46,76 +83,20 @@ export const Is = {
 	 * @example
 	 * ```ts
 	 * import { Is } from '@heliomarpm/helpers';
-	 * console.log(Is.plataform.windowsOS); // Output: true or false
-	 * console.log(Is.plataform.linuxOS);   // Output: true or false
-	 * console.log(Is.plataform.macOS);     // Output: true or false
-	 * console.log(Is.plataform.arch_x86);  // Output: true or false
-	 * console.log(Is.plataform.arch_x64);  // Output: true or false
-	 * console.log(Is.plataform.arch_Arm);  // Output: true or false
-	 * console.log(Is.plataform.arch_Arm64); // Output: true or false
+	 * console.log(Is.platform.windowsOS); // Output: true or false
+	 * console.log(Is.platform.linuxOS);   // Output: true or false
+	 * console.log(Is.platform.macOS);     // Output: true or false
+	 * console.log(Is.platform.arch_x86);  // Output: true or false
+	 * console.log(Is.platform.arch_x64);  // Output: true or false
+	 * console.log(Is.platform.arch_Arm);  // Output: true or false
+	 * console.log(Is.platform.arch_Arm64); // Output: true or false
 	 * ```
 	 *
-	 * @category Is.plataform
+	 * @category Is.platform
 	 * @namespace plataform
 	 */
-	plataform: {
-		/**
-		 * Verifies that it's running on the Windows OS.
-		 *
-		 * @returns boolean
-		 */
-		get windowsOS(): boolean {
-			return process.platform === eOS.Windows;
-		},
-		/**
-		 * Verifies that it's running on the Linux OS.
-		 *
-		 * @returns boolean
-		 */
-		get linuxOS(): boolean {
-			return process.platform === eOS.Linux;
-		},
-		/**
-		 * Verifies that it's running on the Mac OS.
-		 *
-		 * @returns boolean
-		 */
-		get macOS(): boolean {
-			return process.platform === eOS.MacOS;
-		},
-		/**
-		 * Check if the processor architecture is ia32.
-		 *
-		 * @returns boolean
-		 */
-		get arch_x86(): boolean {
-			return process.arch === eArchitecture.x86;
-		},
-		/**
-		 * Check if the processor architecture is x64.
-		 *
-		 * @returns boolean
-		 */
-		get arch_x64(): boolean {
-			return process.arch === eArchitecture.x64;
-		},
-		/**
-		 * Check if the processor architecture is arm.
-		 *
-		 * @returns boolean
-		 */
-		get arch_Arm(): boolean {
-			return process.arch === eArchitecture.Arm;
-		},
-		/**
-		 * Check if the processor architecture is arm64.
-		 *
-		 * @returns boolean
-		 */
-		get arch_Arm64(): boolean {
-			return process.arch === eArchitecture.Arm64;
-		},
-	},
+	platform: _platform,
+
 	/**
 	 * Validates a given value as a CPF (Brazilian National Register of Individuals).
 	 *
@@ -134,11 +115,11 @@ export const Is = {
 		//if (!/^[\d.-]+$/.test(value)) return false;
 		if (!/^\d{11}$|^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(value)) return false;
 
-		const cpf = value.replace(/\D/g, "");
+		const cpf = String(value).replace(/\D/g, "");
 
 		if (cpf.length !== 11 || /^(\d)\1+$/.test(cpf)) return false;
 
-		const digito = (base: number): number => {
+		const calcDV = (base: number): number => {
 			const sum = cpf
 				.slice(0, base)
 				.split("")
@@ -146,47 +127,48 @@ export const Is = {
 			return ((sum * 10) % 11) % 10;
 		};
 
-		return digito(9) === Number.parseInt(cpf[9], 10) && digito(10) === Number.parseInt(cpf[10], 10);
+		return calcDV(9) === Number.parseInt(cpf[9], 10) && calcDV(10) === Number.parseInt(cpf[10], 10);
 	},
 
 	/**
-	 * Validates a given value as a CNPJ (Brazilian National Register of Legal Entities).
-	 * Starting from July 1st, 2026, the CNPJ will transition to a new format with letters and numbers.
-	 * This implementation will automatically detect the format and validate it accordingly.
+	 * Validates a given value as a CNPJ (Brazilian National Corporate Registration Number).
+	 *
+	 * Supports the numeric format and the alphanumeric format (in effect since 2026-07-01).
+	 * Both use the same algorithm: each character is worth `charCode - 48`, so '0'-'9'
+	 * are 0-9 and 'A' is 17. The first 12 positions accept letters and digits;
+	 * the last 2 (check digits) are always numeric. Masked input is accepted.
 	 *
 	 * @param value - The value to be validated as a CNPJ.
 	 * @returns `true` if the input value is a valid CNPJ, `false` otherwise.
 	 *
 	 * @example
 	 * ```ts
-	 * Utils.cnpj("12.ABC.345/01DE-35") // Output: true
+	 * Is.cnpj("12.345.678/0001-95"); // true
+	 * Is.cnpj("12345678000195"); // true
+	 * Is.cnpj("12.ABC.345/01DE-35"); // true
+	 * Is.cnpj("12ABC34501DE35"); // true
+	 * Is.cnpj("12ABC34501DE99"); // false
 	 * ```
 	 *
 	 * @category Is.cnpj
 	 */
 	cnpj(value: string): boolean {
-		const isAlfaActive = Date.now() >= new Date("2026-07-01").getTime();
+		if (typeof value !== "string") return false;
 
-		// if (!/^[\d.-]+$/.test(value)) return false;
-		const regexNum = /^\d{14}$|^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/;
-		const regexAlfa = /^[A-Z0-9]{14}$|^[A-Z0-9]{2}\.[A-Z0-9]{3}\.[A-Z0-9]{3}\/[A-Z0-9]{4}-[A-Z0-9]{2}$/i;
+		const plain = /^[A-Z0-9]{12}\d{2}$/i;
+		const masked = /^[A-Z0-9]{2}\.[A-Z0-9]{3}\.[A-Z0-9]{3}\/[A-Z0-9]{4}-\d{2}$/i;
 
-		if ((!isAlfaActive && !regexNum.test(value)) || (isAlfaActive && !regexAlfa.test(value))) {
-			return false;
-		}
+		if (!plain.test(value) && !masked.test(value)) return false;
 
-		const sanitized = value.replace(/[^A-Z0-9]/gi, "").toUpperCase();
-		if (sanitized.length !== 14) return false;
-		if (/^([A-Z0-9])\1{13}$/.test(sanitized)) return false;
-		if (!isAlfaActive && !/^\d{14}$/.test(sanitized)) return false;
+		const sanitized = value.replace(/[./-]/g, "").toUpperCase();
 
-		const charToNum = (char: string): number => char.charCodeAt(0) - 48;
+		// Sequência de dígitos repetidos (ex.: 00000000000000) é inválida
+		if (/^(\d)\1{13}$/.test(sanitized)) return false;
 
-		const digits = sanitized.split("").map(charToNum);
+		const digits = Array.from(sanitized, (char) => char.charCodeAt(0) - 48);
 
-		const calcDV = (base: number): number => {
-			const weights = base === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-
+		const calcDV = (length: 12 | 13): number => {
+			const weights = length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 			const sum = weights.reduce((acc, weight, i) => acc + digits[i] * weight, 0);
 			const mod = sum % 11;
 			return mod < 2 ? 0 : 11 - mod;
@@ -212,105 +194,97 @@ export const Is = {
 	 *
 	 * @category Is.numeric
 	 */
-	numeric<T>(value: T): boolean {
-		return (typeof value === "number" && !Number.isNaN(value)) || (typeof value === "string" && value.trim() !== "" && !Number.isNaN(Number(value)));
+	numeric(value: unknown): boolean {
+		if (typeof value === "number") return Number.isFinite(value);
+		return typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value));
 	},
 
 	/**
-	 * Verifies if two values are equal.
+	 * Verifies if two values are deeply equal.
+	 *
+	 * Compares primitives, arrays, plain objects, Date, RegExp, Map and Set by content.
+	 * Values of different types or prototypes are never equal (e.g. `[]` vs `{}`).
+	 * Handles circular references.
+	 *
 	 * @param left The first value to be compared.
 	 * @param right The second value to be compared.
-	 * @param ignoreOrder If `true`, ignores the order of elements in arrays and objects.
+	 * @param ignoreOrder If `true`, ignores the order of elements in arrays (at any depth).
+	 * Object keys, Map entries and Set values are always order-insensitive.
 	 * @returns {boolean} `true` if the values are equal, `false` otherwise.
 	 *
 	 * @example
 	 * ```ts
-	 * Is.equals({ a: 1, b: 2 }, { b: 2, a: 1 }); //output: true
-	 * Is.equals([1, 2, 3], [3, 2, 1], true); //output: true
-	 * Is.equals({ a: 1, b: 2 }, { a: 1, b: 3 }); //output: false
-	 * Is.equals([1, 2, 3], [1, 2, 3]); //output: true
-	 * Is.equals('hello', 'hello'); //output: true
-	 * Is.equals(new Set[1], new Set[2]); //output: false
+	 * Is.equals({ a: 1, b: 2 }, { b: 2, a: 1 }); // true
+	 * Is.equals([1, 2, 3], [3, 2, 1], true); // true
+	 * Is.equals([1, 2, 3], [3, 2, 1]); // false
+	 * Is.equals({ a: 1, b: 2 }, { a: 1, b: 3 }); // false
+	 * Is.equals([], {}); // false
+	 * Is.equals(new Set([1]), new Set([2])); // false
 	 * ```
 	 *
 	 * @category Is.equals
 	 */
 	equals<T, U>(left: T, right: U, ignoreOrder = false): boolean {
-		const seen = new WeakMap();
+		// Pares em comparação no momento: detecta referências circulares
+		const inProgress = new WeakMap<object, object>();
 
-		const equal = (leftValue: unknown, rightValue: unknown): boolean => {
-			if (Object.is(leftValue, rightValue)) return true;
-			if (typeof leftValue !== typeof rightValue) return false;
-			if (leftValue === null || rightValue === null || typeof leftValue !== "object") return false;
+		const hasOwn = (obj: object, key: string): boolean => Object.hasOwn(obj, key);
 
-			const typeHandlers: Array<{
-				test: (a: unknown, b: unknown) => boolean;
-				handler: (a: unknown, b: unknown) => boolean;
-			}> = [
-				{
-					test: (a, b) => a instanceof Date && b instanceof Date,
-					handler: (a, b) => (a as Date).getTime() === (b as Date).getTime(),
-				},
-				{
-					test: (a, b) => a instanceof RegExp && b instanceof RegExp,
-					handler: (a, b) => (a as RegExp).toString() === (b as RegExp).toString(),
-				},
-				{
-					test: (a, b) => a instanceof Map && b instanceof Map,
-					handler: (a, b) => {
-						const mapA = a as Map<unknown, unknown>;
-						const mapB = b as Map<unknown, unknown>;
-						if (mapA.size !== mapB.size) return false;
-						for (const [key, val] of mapA.entries()) {
-							if (!mapB.has(key) || !equal(val, mapB.get(key))) return false;
-						}
-						return true;
-					},
-				},
-				{
-					test: (a, b) => a instanceof Set && b instanceof Set,
-					handler: (a, b) => {
-						const setA = a as Set<unknown>;
-						const setB = b as Set<unknown>;
-						if (setA.size !== setB.size) return false;
-						for (const val of setA) {
-							if (!setB.has(val)) return false;
-						}
-						return true;
-					},
-				},
-				{
-					test: (a, b) => Array.isArray(a) && Array.isArray(b),
-					handler: (a, b) => {
-						const arrA = a as unknown[];
-						const arrB = b as unknown[];
-						if (arrA.length !== arrB.length) return false;
-						if (ignoreOrder) {
-							const rightCopy = [...arrB];
-							return arrA.every((av) => {
-								const idx = rightCopy.findIndex((bv) => equal(av, bv));
-								if (idx === -1) return false;
-								rightCopy.splice(idx, 1);
-								return true;
-							});
-						}
-						return arrA.every((av, i) => equal(av, arrB[i]));
-					},
-				},
-			];
+		const sameUnordered = (a: unknown[], b: unknown[]): boolean => {
+			if (a.length !== b.length) return false;
 
-			for (const { test, handler } of typeHandlers) {
-				if (test(leftValue, rightValue)) return handler(leftValue, rightValue);
+			const pool = [...b];
+			return a.every((av) => {
+				const idx = pool.findIndex((bv) => equal(av, bv));
+				if (idx === -1) return false;
+				pool.splice(idx, 1);
+				return true;
+			});
+		};
+
+		const equal = (a: unknown, b: unknown): boolean => {
+			if (Object.is(a, b)) return true;
+			if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+			if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+
+			if (a instanceof Date) return a.getTime() === (b as Date).getTime();
+			if (a instanceof RegExp) return a.toString() === (b as RegExp).toString();
+
+			const previous = inProgress.get(a);
+			if (previous === b) return true; // ciclo: já estamos comparando este par
+			inProgress.set(a, b);
+
+			try {
+				if (Array.isArray(a)) {
+					const arrB = b as unknown[];
+					if (a.length !== arrB.length) return false;
+					return ignoreOrder ? sameUnordered(a, arrB) : a.every((value, i) => equal(value, arrB[i]));
+				}
+
+				if (a instanceof Set) {
+					return sameUnordered([...a], [...(b as Set<unknown>)]);
+				}
+
+				if (a instanceof Map) {
+					const mapB = b as Map<unknown, unknown>;
+					if (a.size !== mapB.size) return false;
+					for (const [key, value] of a) {
+						if (!mapB.has(key) || !equal(value, mapB.get(key))) return false;
+					}
+					return true;
+				}
+
+				const objA = a as Record<string, unknown>;
+				const objB = b as Record<string, unknown>;
+				const keysA = Object.keys(objA);
+				if (keysA.length !== Object.keys(objB).length) return false;
+
+				return keysA.every((key) => hasOwn(objB, key) && equal(objA[key], objB[key]));
+			} finally {
+				// Restaura o estado anterior: referências compartilhadas não são ciclos
+				if (previous === undefined) inProgress.delete(a);
+				else inProgress.set(a, previous);
 			}
-
-			if (seen.has(leftValue)) return seen.get(leftValue) === rightValue;
-			seen.set(leftValue, rightValue);
-
-			const leftKeys = Object.keys(leftValue);
-			const rightKeys = rightValue ? Object.keys(rightValue) : [];
-			if (leftKeys.length !== rightKeys.length) return false;
-
-			return leftKeys.every((key) => rightValue && equal((leftValue as Record<string, unknown>)[key], (rightValue as Record<string, unknown>)[key]));
 		};
 
 		return equal(left, right);
@@ -333,12 +307,11 @@ export const Is = {
 	 *
 	 * @category Is.date
 	 */
-	date(value: string | number): boolean {
-		let date = null;
-		if (typeof value === "string" || typeof value === "number") {
-			date = new Date(value);
-		}
-		return date instanceof Date && !Number.isNaN(date.getTime());
+	date(value: unknown): boolean {
+		// if (value instanceof Date) return !Number.isNaN(value.getTime());
+		// if (typeof value === "string" || typeof value === "number") return !Number.isNaN(new Date(value).getTime());
+		// return false;
+		return parseDate(value) !== null;
 	},
 
 	/**
@@ -348,22 +321,32 @@ export const Is = {
 	 *
 	 * @example
 	 * ```ts
-	 * Is.nullOrEmpty(''); //output: true
-	 * Is.nullOrEmpty(null); //output: true
-	 * Is.nullOrEmpty(undefined); //output: true
-	 * Is.nullOrEmpty([]); //output: true
-	 * Is.nullOrEmpty({}); //output: true
+	 * Is.nullOrEmpty(''); // true
+	 * Is.nullOrEmpty('  '); // true
+	 * Is.nullOrEmpty(null); // true
+	 * Is.nullOrEmpty([]); // true
+	 * Is.nullOrEmpty({}); // true
+	 * Is.nullOrEmpty(new Set()); // true
+	 * Is.nullOrEmpty(0); // false
+	 * Is.nullOrEmpty(false); // false
+	 * Is.nullOrEmpty(new Date()); // false
 	 * ```
 	 *
 	 * @category Is.nullOrEmpty
 	 */
 	nullOrEmpty(value: unknown): boolean {
-		return (
-			!value ||
-			(typeof value === "string" && value.trim() === "") ||
-			(Array.isArray(value) && value.length === 0) ||
-			(typeof value === "object" && Object.keys(value).length === 0)
-		);
+		if (value === null || value === undefined) return true;
+		if (typeof value === "string") return value.trim() === "";
+		if (Array.isArray(value)) return value.length === 0;
+		if (value instanceof Set || value instanceof Map) return value.size === 0;
+
+		if (typeof value === "object") {
+			const proto = Object.getPrototypeOf(value);
+			const isPlain = proto === Object.prototype || proto === null;
+			return isPlain && Object.keys(value).length === 0;
+		}
+
+		return false; // number (inclusive 0 e NaN), boolean, bigint, function, symbol
 	},
 
 	/**
@@ -383,7 +366,7 @@ export const Is = {
 	 *
 	 * @category Is.object
 	 */
-	object(value: unknown): boolean {
+	object(value: unknown): value is Record<string, unknown> {
 		return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 	},
 
@@ -401,31 +384,11 @@ export const Is = {
 	 * @category Is.email
 	 */
 	email(value: string): boolean {
-		if (typeof value !== "string" || value.trim() === "") return false;
+		if (typeof value !== "string" || value.length > 254) return false;
 
-		// bloqueia dois pontos seguidos
-		if (/\.\./.test(value)) return false;
-
-		if (value.indexOf("@") === -1) return false;
-
-		const [localPart, domain] = value.split("@");
-
-		// RFC 5321: Parte local máximo 64 caracteres
-		if (!localPart || localPart.length > 64) return false;
-
-		// RFC 5321: Email completo máximo 254 caracteres
-		if (value.length > 254) return false;
-
-		// Domínio precisa ter pelo menos um ponto
-		if (!domain || domain.indexOf(".") === -1) return false;
-
-		// Cada parte do domínio não pode começar/terminar com hífen
-		const domainParts = domain.split(".");
-		for (const part of domainParts) {
-			if (!part || part.startsWith("-") || part.endsWith("-")) {
-				return false;
-			}
-		}
+		// Parte local: de 1 a 64 caracteres (o índice do @ é o tamanho dela)
+		const at = value.indexOf("@");
+		if (at < 1 || at > 64) return false;
 
 		return _EMAIL_REGEX.test(value);
 	},
@@ -444,7 +407,7 @@ export const Is = {
 	 * @category Is.odd
 	 */
 	odd(value: number): boolean {
-		return value % 2 !== 0;
+		return Number.isInteger(value) && Math.abs(value % 2) === 1;
 	},
 
 	/**
@@ -461,24 +424,32 @@ export const Is = {
 	 * @category Is.even
 	 */
 	even(value: number): boolean {
-		return value % 2 === 0;
+		return Number.isInteger(value) && value % 2 === 0;
 	},
 
 	/**
 	 * Verifies if the given value is a valid UUID.
-	 * @param value The value to be verified.
-	 * @returns {boolean} `true` if the value is a valid UUID, `false` otherwise.
+	 * Without `version`, only the 8-4-4-4-12 hex format is checked.
+	 * With `version`, the version nibble and the RFC variant (8, 9, a, b) are also validated.
 	 *
 	 * @example
 	 * ```ts
-	 * Is.uuid('12345678-1234-1234-1234-123456789012'); //output: true
-	 * Is.uuid('12345678-1234-1234-1234-1234567890123'); //output: false
+	 * Is.uuid('12345678-1234-1234-1234-123456789012'); // true
+	 * Is.uuid('12345678-1234-4234-a234-123456789012', 4); // true
+	 * Is.uuid('12345678-1234-1234-1234-123456789012', 4); // false
+	 * Is.uuid('12345678-1234-1234-1234-1234567890123'); // false
 	 * ```
 	 *
 	 * @category Is.uuid
 	 */
-	uuid(value: string): boolean {
-		return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+	uuid(value: string, version?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8): boolean {
+		if (typeof value !== "string") return false;
+
+		if (version === undefined) {
+			return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+		}
+
+		return new RegExp(`^[0-9a-f]{8}-[0-9a-f]{4}-${version}[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`, "i").test(value);
 	},
 
 	/**
@@ -495,15 +466,10 @@ export const Is = {
 	 *
 	 * @category Is.promise
 	 */
-	promise(value: unknown): boolean {
-		if (!value) return false;
-
-		// Verifica se é uma instância nativa de Promise
+	promise(value: unknown): value is PromiseLike<unknown> {
 		if (value instanceof Promise) return true;
 
-		// Verifica objetos thenable (compatibilidade com outras implementações)
-		const thenable = value as { then?: unknown; catch?: unknown };
-		return typeof thenable.then === "function" && typeof thenable.catch === "function";
+		return (typeof value === "object" || typeof value === "function") && value !== null && typeof (value as { then?: unknown }).then === "function";
 	},
 
 	/**
@@ -520,19 +486,24 @@ export const Is = {
 	 *
 	 * @category Is.function
 	 */
-	function(value: unknown): boolean {
+	function(value: unknown): value is (...args: never[]) => unknown {
 		return typeof value === "function";
 	},
 
 	/**
 	 * Checks if the given value is a valid URL.
+	 *
+	 * Only `http:` and `https:` URLs are considered valid.
+	 *
 	 * @param value The value to be checked.
 	 * @returns {boolean} `true` if the value is a valid URL, `false` otherwise.
 	 *
 	 * @example
 	 * ```ts
-	 * Is.url('https://www.example.com'); //output: true
-	 * Is.url('invalid-url'); //output: false
+	 * Is.url('https://www.example.com'); 	// true
+	 * Is.url('example.com'); 				// false (withless protocol)
+	 * Is.url('ftp://example.com'); 		// false
+	 * Is.url('invalid-url'); 				// false
 	 * ```
 	 *
 	 * @category Is.url

@@ -104,11 +104,10 @@ describe("To", () => {
 			expect(result.getTime()).toBe(timestamp);
 		});
 
-		it("should convert a string in ISO format to a Date object", () => {
-			const dateString = "2023-08-01";
-			const result = To.date(dateString);
+		it("should convert a date-only string to local midnight (not UTC)", () => {
+			const result = To.date("2023-08-01");
 			expect(result).toBeInstanceOf(Date);
-			expect(result.toISOString()).toBe(`${dateString}T00:00:00.000Z`);
+			expect([result.getFullYear(), result.getMonth(), result.getDate(), result.getHours()]).toEqual([2023, 7, 1, 0]);
 		});
 
 		it("should convert a string in local time format to a Date object", () => {

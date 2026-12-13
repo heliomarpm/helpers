@@ -1,3 +1,4 @@
+import { parseDate } from "./internal/parse-date";
 import { Is } from "./is";
 
 /**
@@ -54,10 +55,10 @@ export const To = {
 	 * @example
 	 *
 	 * ```js
-	 *  import { to } from '@heliomarpm/helpers';
+	 *  import { To } from '@heliomarpm/helpers';
 	 *  import jsonLanguages from './languages.json';
 	 *
-	 *  const languages: Record<string, string> = to.dictionary<string>(jsonLanguages);
+	 *  const languages: Record<string, string> = To.dictionary<string>(jsonLanguages);
 	 *  let jsonLocale: Record<string, string>
 	 *  jsonLocale = require(`locales/${navigator.language}`);
 	 * ```
@@ -69,92 +70,59 @@ export const To = {
 	},
 
 	/**
-	 * Converts a value to a boolean, following these rules:
-	 *   - Numeric values are considered `true` except for the string '0'.
-	 *   - Strings that match the regular expression `/^true$/i` are considered `true`.
-	 *   - All other values are considered `false`.
-	 *
-	 * @param value - The value to be converted to a boolean.
-	 * @returns `boolean` The boolean representation of the input value.
+	 * Converts a value to a boolean:
+	 *   - booleans are returned as-is;
+	 *   - finite numbers and numeric strings are `true` unless their value is 0 ('0', '0.0', '00');
+	 *   - the string 'true' (case-insensitive, trimmed) is `true`;
+	 *   - everything else is `false`.
 	 *
 	 * @example
 	 * ```ts
-	 * To.boolean(1); //output: true
-	 * To.boolean('true'); //output: true
-	 * To.boolean('0'); //output: false
-	 * To.boolean('false'); //output: false
-	 * To.boolean(null); //output: false
-	 * To.boolean(undefined); //output: false
-	 * To.boolean(''); //output: false
+	 * To.boolean(1); // true
+	 * To.boolean('true'); // true
+	 * To.boolean('TRUE'); // true
+	 * To.boolean('0'); // false
+	 * To.boolean('0.0'); // false
+	 * To.boolean('false'); // false
+	 * To.boolean(null); // false
+	 * To.boolean(''); // false
 	 * ```
 	 *
 	 * @category To.boolean
 	 */
-	boolean(value: number | string): boolean {
-		const str = String(value).trim().toLowerCase();
-		return Is.numeric(value) ? str !== "0" : str === "true";
+	boolean(value: unknown): boolean {
+		if (typeof value === "boolean") return value;
+		if (Is.numeric(value)) return Number(value) !== 0;
+
+		return typeof value === "string" && value.trim().toLowerCase() === "true";
 	},
 
 	/**
-	 * Extracts parts of a date such as year, month, day, etc.
+	 * Converts a value to a Date object, using the library-wide parsing rules:
+	 * date-only strings are local midnight; strings with Z/offset are absolute instants;
+	 * numbers are timestamps; `dd/MM/yyyy` is supported. Impossible dates are invalid.
 	 *
-	 * @param date - The date to be parsed, can be a Date object or a string.
-	 * @returns An object containing year, month, day, hour, minute, second, and timestamp.
-	 *
-	 * @example
-	 * ```ts
-	 * To.dateParts(new Date()); //output: { year: 2023, month: 8, day: 1, hour: 0, minute: 0, second: 0, timestamp: 1693456000000 }
-	 * To.dateParts('2023-08-01'); //output: { year: 2023, month: 8, day: 1, hour: 0, minute: 0, second: 0, timestamp: 1693456000000 }
-	 * To.dateParts('2023-08-01T00:00:00'); //output: { year: 2023, month: 8, day: 1, hour: 0, minute: 0, second: 0, timestamp: 1693456000000 }
-	 * To.dateParts('2023-08-01 00:00:00'); //output: { year: 2023, month: 8, day: 1, hour: 0, minute: 0, second: 0, timestamp: 1693456000000 }
-	 * To.dateParts('2023-08-01 00:00:00.000'); //output: { year: 2023, month: 8, day: 1, hour: 0, minute: 0, second: 0, timestamp: 1693456000000 }
-	 * To.dateParts('2023-08-01 00:00:00.000Z'); //output: { year: 2023, month: 8, day: 1, hour: 0, minute: 0, second: 0, timestamp: 1693456000000 }
-	 * ```
-	 *
-	 * @category To.dateParts
-	 */
-	dateParts(date: Date | string | number): DatePartsType {
-		const parsedDate = !(date instanceof Date) ? new Date(date) : date;
-
-		if (Number.isNaN(parsedDate.getTime())) {
-			throw new Error("Invalid date");
-		}
-
-		return {
-			year: parsedDate.getFullYear(), // Extract year
-			month: parsedDate.getMonth() + 1, // Extract month (zero-based, so add 1)
-			day: parsedDate.getDate(), // Extract day
-			hour: parsedDate.getHours(), // Extract hour
-			minute: parsedDate.getMinutes(), // Extract minute
-			second: parsedDate.getSeconds(), // Extract second
-			timestamp: parsedDate.getTime(), // Extract timestamp
-		};
-	},
-
-	/**
-	 * Converts a value to a Date object.
-	 *
-	 * @param {Date|string|number} input - The value to be converted to a Date object.
-	 * @returns {Date} The Date object representation of the input value.
+	 * @param {Date|string|number} input - The value to be converted.
+	 * @returns {Date} A new Date object.
+	 * @throws {Error} "Invalid date" if the input cannot be parsed.
 	 *
 	 * @example
 	 * ```ts
-	 * To.date(new Date()); //output: <Date>
-	 * To.date(1693456000000); //output: <Date>
-	 * To.date('2023-08-01'); //output: <Date>
-	 * To.date('2023-08-01T00:00:00'); //output: <Date>
-	 * To.date('2023-08-01 00:00:00'); //output: <Date>
-	 * To.date('2023-08-01 00:00:00.000'); //output: <Date>
-	 * To.date('2023-08-01 00:00:00.000Z'); //output: <Date>
+	 * To.date('2023-08-01'); // 2023-08-01 00:00 no fuso local (não UTC)
+	 * To.date('2023-08-01T10:30:00'); // horário local
+	 * To.date('2023-08-01T10:30:00Z'); // instante absoluto (UTC)
+	 * To.date('2023-08-01T10:30:00-03:00'); // instante absoluto (offset)
+	 * To.date('01/08/2023'); // 1º de agosto de 2023
+	 * To.date(1693456000000); // timestamp
+	 * To.date('2025-02-30'); // lança "Invalid date"
 	 * ```
 	 *
 	 * @category To.date
 	 */
 	date(input: Date | string | number): Date {
-		if (input instanceof Date) return input;
-		const date = new Date(input);
+		const date = parseDate(input);
 
-		if (Number.isNaN(date.getTime())) {
+		if (date === null) {
 			throw new Error("Invalid date");
 		}
 
@@ -162,21 +130,46 @@ export const To = {
 	},
 
 	/**
-	 * Converts a value to a number, following these rules:
-	 *   - Numeric values are considered as-is.
-	 *   - Strings that match the regular expression `/^\d+$/` are considered as numeric.
-	 *   - All other values are considered `NaN`.
-	 *
-	 * @param value - The value to be converted to a number.
-	 * @returns `number` The numeric representation of the input value.
+	 * Extracts the parts of a date (in the local time zone).
+	 * Accepts the same inputs as `To.date`.
 	 *
 	 * @example
 	 * ```ts
-	 * To.number(123); //output: 123
-	 * To.number('123'); //output: 123
-	 * To.number('123.45'); //output: NaN
-	 * To.number('abc'); //output: NaN
-	 * To.number(null); //output: NaN
+	 * To.dateParts('2023-08-01');
+	 * // { year: 2023, month: 8, day: 1, hour: 0, minute: 0, second: 0, timestamp: <depende do fuso> }
+	 * To.dateParts('2023-08-01 10:30:15');
+	 * // { year: 2023, month: 8, day: 1, hour: 10, minute: 30, second: 15, timestamp: ... }
+	 * ```
+	 *
+	 * @category To.dateParts
+	 */
+	dateParts(date: Date | string | number): DatePartsType {
+		const parsed = To.date(date);
+
+		return {
+			year: parsed.getFullYear(),
+			month: parsed.getMonth() + 1, // getMonth() é base 0
+			day: parsed.getDate(),
+			hour: parsed.getHours(),
+			minute: parsed.getMinutes(),
+			second: parsed.getSeconds(),
+			timestamp: parsed.getTime(),
+		};
+	},
+
+	/**
+	 * Converts a value to a number. Numbers and numeric strings (finite) are converted;
+	 * everything else is `NaN`. Brazilian format ('1.234,56') is not converted.
+	 *
+	 * @example
+	 * ```ts
+	 * To.number(123); // 123
+	 * To.number('123'); // 123
+	 * To.number('123.45'); // 123.45
+	 * To.number(' 12 '); // 12
+	 * To.number('abc'); // NaN
+	 * To.number(Infinity); // NaN (apenas valores finitos)
+	 * To.number(null); // NaN
 	 * ```
 	 *
 	 * @category To.number

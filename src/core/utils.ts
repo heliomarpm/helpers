@@ -1,5 +1,6 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: false positive */
-
+import { Format } from "./format";
+import { CNPJ_WEIGHTS_1, CNPJ_WEIGHTS_2, CPF_WEIGHTS_1, CPF_WEIGHTS_2, mod11 } from "./internal/mod11";
+import { Is } from "./is";
 import { To } from "./to";
 
 /**
@@ -56,6 +57,53 @@ export type RetryOptions = {
 	onRetry?: (error: Error, attempt: number) => void;
 };
 
+let lastTimestamp = 0;
+let sequence = 0;
+
+function _randomBytes(size: number): Uint8Array {
+	if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+		const buffer = new Uint8Array(size);
+		crypto.getRandomValues(buffer);
+		return buffer;
+	}
+
+	throw new Error("Secure crypto API not available.");
+}
+
+const _hasOwn = (obj: object, key: PropertyKey): boolean => Object.hasOwn(obj, key);
+
+const _UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * "a.b[0].c" -> ["a", "b", "0", "c"].
+ * Lança erro em segmentos que permitiriam prototype pollution.
+ */
+const _parsePath = (path: string): string[] => {
+	const keys = String(path ?? "").match(/[^.[\]]+/g) ?? [];
+
+	if (keys.some((key) => _UNSAFE_KEYS.has(key))) {
+		throw new Error(`Unsafe path segment in "${path}"`);
+	}
+	return keys;
+};
+
+const _sortText = (value: unknown): string => {
+	if (value === null || value === undefined) return "";
+	return typeof value === "object" ? JSON.stringify(value) : String(value);
+};
+
+/** Comparador único para sortBy e orderBy. */
+const _compare = (a: unknown, b: unknown): number => {
+	if (typeof a === "number" && typeof b === "number") return a - b;
+	if (typeof a === "bigint" && typeof b === "bigint") return a < b ? -1 : a > b ? 1 : 0;
+	if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+	return _sortText(a).localeCompare(_sortText(b));
+};
+
+/** Chave padrão do memoize: JSON que não perde undefined nem quebra com bigint. */
+const _defaultMemoKey = (...args: unknown[]): string =>
+	JSON.stringify(args, (_key, value) => (typeof value === "bigint" ? `${value}n` : value === undefined ? "\u0000undefined" : value));
+
 /**
  * Utils - A collection of general-purpose utility functions.
  *
@@ -65,85 +113,65 @@ export type RetryOptions = {
  */
 export const Utils = {
 	/**
-	 * Generates a random valid CPF (Brazilian National Register of Individuals)
+	 * Generates a random valid CPF (Brazilian National Register of Individuals).
+	 * Never generates repeated-digit sequences (e.g. 111.111.111-11).
+	 *
+	 * @param options.formatted - Returns the masked value ('123.456.789-09'). Defaults to `false`.
 	 * @returns a string containing the generated CPF
+	 *
 	 * @example
 	 * ```ts
-	 * import { Utils } from '@heliomarpm/helpers';
-	 *
-	 * const cpf = Utils.gerarCPF();
-	 * console.log(cpf); // e.g., "12345678909"
+	 * Utils.gerarCPF(); // "12345678909"
+	 * Utils.gerarCPF({ formatted: true }); // "123.456.789-09"
 	 * ```
 	 *
 	 * @category Utils.gerarCPF
 	 */
-	gerarCPF: (): string => {
-		const calcularDigito = (cpf: string | string[]) => {
-			let soma = 0;
-			let peso = cpf.length + 1;
+	gerarCPF: (options: { formatted?: boolean } = {}): string => {
+		let base: number[];
+		do {
+			base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
+		} while (base.every((digit) => digit === base[0]));
 
-			for (const element of cpf) {
-				soma += Number.parseInt(element, 10) * peso;
-				peso--;
-			}
+		const d1 = mod11(base, CPF_WEIGHTS_1);
+		const d2 = mod11([...base, d1], CPF_WEIGHTS_2);
+		const cpf = [...base, d1, d2].join("");
 
-			const resto = soma % 11;
-			return resto < 2 ? "0" : (11 - resto).toString();
-		};
-
-		let cpf = "";
-		for (let i = 0; i < 9; i++) {
-			cpf += Math.floor(Math.random() * 10).toString();
-		}
-		const primeiroDigito = calcularDigito(cpf);
-		const segundoDigito = calcularDigito(cpf + primeiroDigito);
-
-		return `${cpf}${primeiroDigito}${segundoDigito}`;
+		return options.formatted ? Format.ptBr.cpf(cpf) : cpf;
 	},
 
 	/**
-	 * Generates a random valid CNPJ (Brazilian National Corporate Registration Number)
+	 * Generates a random valid CNPJ (Brazilian National Corporate Registration Number).
+	 *
+	 * @param options.alfanumerico - Generates the alphanumeric format (in effect since 2026-07-01). Defaults to `false` (numeric).
+	 * @param options.formatted - Returns the masked value ('12.ABC.345/01DE-35'). Defaults to `false`.
 	 * @returns a string containing the generated CNPJ
+	 *
 	 * @example
 	 * ```ts
-	 * import { Utils } from '@heliomarpm/helpers';
-	 *
-	 * const cnpj = Utils.gerarCNPJ();
-	 * console.log(cnpj); // e.g., "12345678000195"
+	 * Utils.gerarCNPJ(); // "12345678000195"
+	 * Utils.gerarCNPJ({ alfanumerico: true }); // "12ABC34501DE35"
+	 * Utils.gerarCNPJ({ alfanumerico: true, formatted: true }); // "12.ABC.345/01DE-35"
 	 * ```
 	 *
 	 * @category Utils.gerarCNPJ
 	 */
-	gerarCNPJ: (): string => {
-		const calcPrimeiroDigito = (cnpj: string | string[]) => {
-			const pesos = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-			let soma = 0;
+	gerarCNPJ: (options: { alfanumerico?: boolean; formatted?: boolean } = {}): string => {
+		const { alfanumerico = false, formatted = false } = options;
+		const alphabet = alfanumerico ? "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" : "0123456789";
 
-			for (let i = 0; i < 12; i++) {
-				soma += Number.parseInt(cnpj[i], 10) * pesos[i];
-			}
-			const resto = soma % 11;
-			return resto < 2 ? "0" : (11 - resto).toString();
-		};
+		let base: string;
+		do {
+			base = Array.from({ length: 12 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+		} while (!alfanumerico && /^(\d)\1+$/.test(base));
 
-		const calcSegundoDigito = (cnpj: string | string[]) => {
-			const pesos = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-			let soma = 0;
-			for (let i = 0; i < 13; i++) {
-				soma += Number.parseInt(cnpj[i], 10) * pesos[i];
-			}
-			const resto = soma % 11;
-			return resto < 2 ? "0" : (11 - resto).toString();
-		};
+		// Cada caractere vale (código ASCII - 48): '0'-'9' = 0-9, 'A' = 17...
+		const values = Array.from(base, (char) => char.charCodeAt(0) - 48);
+		const d1 = mod11(values, CNPJ_WEIGHTS_1);
+		const d2 = mod11([...values, d1], CNPJ_WEIGHTS_2);
+		const cnpj = `${base}${d1}${d2}`;
 
-		let cnpj = "";
-		for (let i = 0; i < 12; i++) {
-			cnpj += Math.floor(Math.random() * 10).toString();
-		}
-		const primeiroDigito = calcPrimeiroDigito(cnpj);
-		const segundoDigito = calcSegundoDigito(cnpj + primeiroDigito);
-
-		return `${cnpj}${primeiroDigito}${segundoDigito}`;
+		return formatted ? Format.ptBr.cnpj(cnpj) : cnpj;
 	},
 
 	/**
@@ -177,35 +205,16 @@ export const Utils = {
 	sortBy(properties: string | string[]): (objA: Record<string, unknown>, objB: Record<string, unknown>) => number {
 		const propertyList = Array.isArray(properties) ? properties : [properties];
 
-		const stringifyValue = (value: unknown): string => {
-			return String(typeof value === "object" ? JSON.stringify(value || "") : value || "");
-		};
-
 		return (objA, objB) => {
 			for (const property of propertyList) {
-				let sortOrder = 1;
-				let propName = property;
+				const descending = property.startsWith("-");
+				const propName = descending ? property.slice(1) : property;
 
-				if (property.startsWith("-")) {
-					sortOrder = -1;
-					propName = property.substring(1);
-				}
-
-				const comparisonResult = stringifyValue(objA[propName]).localeCompare(stringifyValue(objB[propName]));
-
-				if (comparisonResult !== 0) {
-					return comparisonResult * sortOrder;
-				}
+				const result = _compare(objA[propName], objB[propName]);
+				if (result !== 0) return descending ? -result : result;
 			}
 			return 0;
 		};
-	},
-
-	/**
-	 * @deprecated Use `Utils.sortBy` instead
-	 */
-	sortByProps(properties: string | string[]): (objA: Record<string, unknown>, objB: Record<string, unknown>) => number {
-		return this.sortBy(properties);
 	},
 
 	/**
@@ -221,8 +230,8 @@ export const Utils = {
 	 * @example
 	 * ```ts
 	 * const people = [{ name: 'Alice', age: 30 }, { name: 'Bob', age: 25 }];
-	 * const sortedByName = orderBy(people, 'name'); // Sorts by name in ascending order.
-	 * const sortedByAgeDesc = orderBy(people, 'age', 'desc'); // Sorts by age in descending order.
+	 * const sortedByName = Utils.orderBy(people, 'name'); // Sorts by name in ascending order.
+	 * const sortedByAgeDesc = Utils.orderBy(people, 'age', 'desc'); // Sorts by age in descending order.
 	 * console.log(sortedByName); // [{ name: 'Alice', age: 30 }, { name: 'Bob', age: 25 }]
 	 * console.log(sortedByAgeDesc); // [{ name: 'Alice', age: 30 }, { name: 'Bob', age: 25 }]
 	 * ```
@@ -230,12 +239,8 @@ export const Utils = {
 	 * @category Utils.orderBy
 	 */
 	orderBy: <T, K extends keyof T>(list: T[], key: K, orderBy: "asc" | "desc" = "asc"): T[] => {
-		return list.sort((a, b) => {
-			const aValue = a[key] as string | number;
-			const bValue = b[key] as string | number;
-
-			return orderBy === "asc" ? (aValue > bValue ? 1 : -1) : aValue < bValue ? 1 : -1;
-		});
+		const direction = orderBy === "desc" ? -1 : 1;
+		return [...list].sort((a, b) => _compare(a[key], b[key]) * direction);
 	},
 
 	/**
@@ -257,16 +262,19 @@ export const Utils = {
 	 *
 	 * @category Utils.groupBy
 	 */
-	groupBy: <T, K extends keyof unknown>(arr: T[], keyFn: (item: T) => K): Record<K, T[]> => {
-		return arr.reduce(
-			(acc, item) => {
-				const key = keyFn(item);
-				if (!acc[key]) acc[key] = [];
-				acc[key].push(item);
-				return acc;
-			},
-			{} as Record<K, T[]>
-		);
+	groupBy: <T, K extends PropertyKey>(arr: T[], keyFn: (item: T) => K): Record<K, T[]> => {
+		const groups = new Map<string | symbol, T[]>();
+
+		for (const item of arr) {
+			const key = keyFn(item);
+			const normalized = typeof key === "symbol" ? key : String(key);
+			const bucket = groups.get(normalized);
+
+			if (bucket) bucket.push(item);
+			else groups.set(normalized, [item]);
+		}
+
+		return Object.fromEntries(groups) as Record<K, T[]>;
 	},
 
 	/**
@@ -286,7 +294,8 @@ export const Utils = {
 	 * @category Utils.chunk
 	 */
 	chunk: <T>(arr: T[], size: number): T[][] => {
-		if (size <= 0) throw new Error("Chunk size must be greater than 0");
+		if (!Number.isInteger(size) || size <= 0) throw new Error("Chunk size must be a positive integer");
+
 		const chunks: T[][] = [];
 		for (let i = 0; i < arr.length; i += size) {
 			chunks.push(arr.slice(i, i + size));
@@ -295,93 +304,77 @@ export const Utils = {
 	},
 
 	/**
-	 * Retrieves a nested value from an object using a dot-separated path.
-	 *
-	 * @param obj The target object from which to retrieve the nested value.
-	 * @param path A dot-separated string indicating the path to the nested value.
-	 * @returns The nested value or `undefined` if the path is invalid.
+	 * Retrieves a nested value from an object using a path ("a.b" or "a.b[0].c").
+	 * Only own properties are read; unsafe segments (__proto__, constructor, prototype) return `undefined`.
 	 *
 	 * @example
 	 * ```ts
-	 * const data = {
-	 *   user: {
-	 *     name: {
-	 *       first: "John",
-	 *       last: "Doe"
-	 *     }
-	 *   }
-	 * };
-	 * const firstName = getNestedValue(data, "user.name.first"); // "John"
+	 * const data = { user: { name: { first: "John" } }, tags: ["a", "b"] };
+	 * Utils.getNestedValue<string>(data, "user.name.first"); // "John"
+	 * Utils.getNestedValue<string>(data, "tags[1]"); // "b"
+	 * Utils.getNestedValue(data, "user.age"); // undefined
 	 * ```
+	 *
 	 * @category Utils.getNestedValue
 	 */
-	getNestedValue: <T>(obj: Record<string, T>, path: string): T | undefined => {
+	getNestedValue: <T = unknown>(obj: Record<string, unknown>, path: string): T | undefined => {
+		let keys: string[];
 		try {
-			return path.split(".").reduce((acc, key) => acc[key] as Record<string, T>, obj) as T;
+			keys = _parsePath(path);
 		} catch {
 			return undefined;
 		}
+		if (keys.length === 0) return undefined;
+
+		let current: unknown = obj;
+		for (const key of keys) {
+			if (current === null || typeof current !== "object" || !_hasOwn(current, key)) return undefined;
+			current = (current as Record<string, unknown>)[key];
+		}
+
+		return current as T;
 	},
 
 	/**
-	 * Sets a nested value within an object given a path.
+	 * Sets a nested value within an object given a path ("a.b" or "a.b[0].c").
+	 * Missing (or non-object) intermediate nodes are created: arrays when the next segment is an index, objects otherwise.
 	 *
-	 * @param target The object to set the nested value on.
-	 * @param path The path to the nested value. Uses dot notation.
-	 * @param value The value to set the nested value to.
+	 * @throws {Error} If target or path is empty, or if the path contains an unsafe segment (__proto__, constructor, prototype).
 	 *
 	 * @example
 	 * ```ts
-	 * interface User {
-	 *   user: {
-	 *     name: {
-	 *       first: string;
-	 *       last: string;
-	 *     }
-	 *   }
-	 * }
-	 * const data: User = {
-	 *   user: {
-	 *     name: {
-	 *       first: "John",
-	 *       last: "Doe"
-	 *     }
-	 *   }
-	 * };
-	 * setNestedValue<User>(data, "user.name.first", "Jane"); // Sets data.user.name.first to "Jane"
+	 * const data = { user: { name: { first: "John" } } };
+	 * Utils.setNestedValue(data, "user.name.first", "Jane");
+	 * Utils.setNestedValue(data, "user.phones[0]", "1199999-0000"); // creates the array
+	 * Utils.setNestedValue(data, "__proto__.admin", true); // throws
 	 * ```
+	 *
 	 * @category Utils.setNestedValue
 	 */
-	setNestedValue: <T extends Record<string, unknown>>(target: T, path: string, value: unknown): void => {
-		if (!target) {
-			throw new Error("Target object is required.");
-		}
+	setNestedValue: <T extends object>(target: T, path: string, value: unknown): void => {
+		if (!target) throw new Error("Target object is required.");
+		if (typeof path !== "string" || path.trim() === "") throw new Error("Path is required.");
 
-		if (path.trim() === "") {
-			throw new Error("Path is required.");
-		}
+		const keys = _parsePath(path);
+		if (keys.length === 0) throw new Error("Path is required.");
 
-		// Divide a string da chave, lidando com arrays corretamente
-		const keys = path.match(/[^.[\]]+/g) as string[];
+		let current = target as Record<string, unknown>;
 
-		let acc: Record<string, unknown> = target;
-		keys.forEach((key: string, index: number) => {
-			const isLastKey = index === keys.length - 1;
-			const nextKey = keys[index + 1];
-			const isNextKeyArrayIndex = nextKey !== undefined && /^\d+$/.test(nextKey);
+		for (let i = 0; i < keys.length - 1; i++) {
+			const key = keys[i];
+			const existing = _hasOwn(current, key) ? current[key] : undefined;
 
-			// Converte índices para número, se for um array
-			const parsedKey = /^\d+$/.test(key) ? Number(key) : key;
-
-			if (isLastKey) {
-				acc[parsedKey] = value;
-			} else {
-				if (!(parsedKey in acc)) {
-					acc[parsedKey] = isNextKeyArrayIndex ? [] : {};
-				}
-				acc = acc[parsedKey] as Record<string, unknown>;
+			if (existing === null || typeof existing !== "object") {
+				current[key] = /^\d+$/.test(keys[i + 1]) ? [] : Object.create(null);
 			}
-		});
+			current = current[key] as Record<string, unknown>;
+		}
+
+		const lastKey = keys[keys.length - 1];
+		if (_UNSAFE_KEYS.has(lastKey)) {
+			throw new Error(`Unsafe path segment in "${path}"`);
+		}
+		current[lastKey] = value;
 	},
 
 	/**
@@ -393,12 +386,12 @@ export const Utils = {
 	 * @example
 	 * ```ts
 	 * const foo = "hello";
-	 * const bar = ifNull(foo, "baz"); // "hello"
+	 * const bar = Utils.ifNull(foo, "baz"); // "hello"
 	 * ```
 	 *
 	 * @category Utils.ifNull
 	 */
-	ifNull: <T>(value: T, fallback: T): T => {
+	ifNull: <T>(value: T | null | undefined, fallback: T): T => {
 		return value ?? fallback;
 	},
 
@@ -410,9 +403,9 @@ export const Utils = {
 	 *
 	 * @example
 	 * ```ts
-	 * const result = ifNullOrEmpty(null, '', undefined, 'Hello', 'World'); // "Hello"
-	 * const result2 = ifNullOrEmpty(null, '', 0); // 0
-	 * const result3 = ifNullOrEmpty([], {}); // undefined
+	 * const result = Utils.ifNullOrEmpty(null, '', undefined, 'Hello', 'World'); // "Hello"
+	 * const result2 = Utils.ifNullOrEmpty(null, '', 0); // 0
+	 * const result3 = Utils.ifNullOrEmpty([], {}); // undefined
 	 * ```
 	 *
 	 * @remarks
@@ -424,148 +417,169 @@ export const Utils = {
 	 * @category Utils.ifNullOrEmpty
 	 */
 	ifNullOrEmpty: <T>(...values: (T | null | undefined)[]): T | undefined => {
-		return values.find(
-			(value): value is T =>
-				value !== null &&
-				value !== undefined &&
-				(typeof value !== "string" || value.trim() !== "") &&
-				(!Array.isArray(value) || value.length !== 0) &&
-				(typeof value !== "object" || Object.keys(value).length !== 0)
-		);
+		return values.find((value): value is T => !Is.nullOrEmpty(value));
 	},
 
 	/**
-	 * Generates a random UUID (universally unique identifier) according to the v4 variant
-	 * (RFC 4122). The generated UUID is a string of 36 characters, with 8-4-4-4-12
-	 * hexadecimal digits separated by hyphens.
+	 * Generates a random UUID (Universally Unique Identifier) version 4
+	 * according to RFC 4122.
 	 *
-	 * Note: This function relies on the `crypto.randomUUID` or `crypto.getRandomValues`
-	 * functions to generate random numbers. If neither of these functions is available,
-	 * an error is thrown.
-	 * @returns A random UUID string.
+	 * UUIDv4 is based entirely on cryptographically secure random numbers
+	 * and provides a very high level of uniqueness with no ordering guarantees.
+	 *
+	 * The returned UUID has the canonical format:
+	 * `xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx`
+	 *
+	 * Where:
+	 * - `4` indicates the UUID version
+	 * - `y` represents the RFC 4122 variant (`8`, `9`, `a`, or `b`)
+	 *
+	 * This function prefers `crypto.randomUUID()` when available and
+	 * falls back to `crypto.getRandomValues()` otherwise.
+	 *
+	 * @returns {string} A randomly generated UUIDv4 string.
+	 *
+	 * @throws {Error} If a secure crypto API is not available in the environment.
 	 *
 	 * @example
 	 * ```ts
-	 * const uuid = Utils.generateUUIDv4();
-	 * console.log(uuid); // e.g., "550e8400-e29b-41d4-a716-446655440000"
+	 * const id = Utils.UUIDv4();
+	 * console.log(id);
+	 * // → "550e8400-e29b-41d4-a716-446655440000"
 	 * ```
-	 * @category Utils.generateGuid
+	 *
+	 * @example
+	 * ```ts
+	 * // Generating multiple UUIDs
+	 * const ids = Array.from({ length: 3 }, () => Utils.UUIDv4());
+	 * console.log(ids);
+	 * ```
+	 *
+	 * @category Utils.Identifiers
+	 * @see https://datatracker.ietf.org/doc/html/rfc4122
 	 */
-	generateUUIDv4: (): string => {
+	UUIDv4: (): string => {
 		if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
 			return crypto.randomUUID();
 		}
 
-		if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
-			const randomBytes = new Uint8Array(16);
-			crypto.getRandomValues(randomBytes);
+		const randomBytes = _randomBytes(16);
 
-			// Set version bits to 4
-			randomBytes[6] = (randomBytes[6] & 0x0f) | 0x40;
-			// Set variant bits to 10xx (variant 1)
-			randomBytes[8] = (randomBytes[8] & 0x3f) | 0x80;
+		// Set version bits to 4
+		randomBytes[6] = (randomBytes[6] & 0x0f) | 0x40;
+		// Set variant bits to 10xx (variant 1)
+		randomBytes[8] = (randomBytes[8] & 0x3f) | 0x80;
 
-			// Convert to hex string with dashes
-			return [
-				[...randomBytes.slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join(""),
-				[...randomBytes.slice(4, 6)].map((b) => b.toString(16).padStart(2, "0")).join(""),
-				[...randomBytes.slice(6, 8)].map((b) => b.toString(16).padStart(2, "0")).join(""),
-				[...randomBytes.slice(8, 10)].map((b) => b.toString(16).padStart(2, "0")).join(""),
-				[...randomBytes.slice(10, 16)].map((b) => b.toString(16).padStart(2, "0")).join(""),
-			].join("-");
-		}
-
-		throw new Error("Crypto API not available.");
+		// Convert to hex string with dashes
+		return [
+			[...randomBytes.slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join(""),
+			[...randomBytes.slice(4, 6)].map((b) => b.toString(16).padStart(2, "0")).join(""),
+			[...randomBytes.slice(6, 8)].map((b) => b.toString(16).padStart(2, "0")).join(""),
+			[...randomBytes.slice(8, 10)].map((b) => b.toString(16).padStart(2, "0")).join(""),
+			[...randomBytes.slice(10, 16)].map((b) => b.toString(16).padStart(2, "0")).join(""),
+		].join("-");
 	},
 
 	/**
-	 * A set of cryptographic utility functions for key generation, encryption, and decryption using the Web Crypto API.
+	 * Generates a monotonic UUID version 7 (UUIDv7).
 	 *
-	 * @category Utils.crypto
-	 * @namespace crypto
+	 * UUIDv7 is time-ordered and optimized for database indexing,
+	 * log correlation, and distributed systems.
+	 *
+	 * It is composed of:
+	 * - 48 bits: Unix timestamp in milliseconds
+	 * - 4 bits: UUID version (7)
+	 * - 12 bits: Monotonic sequence counter (per millisecond)
+	 * - 62 bits: Cryptographically secure random data
+	 *
+	 * UUIDs generated within the same millisecond are guaranteed
+	 * to be strictly increasing by using an internal sequence counter.
+	 *
+	 * The returned UUID follows the canonical format:
+	 * `xxxxxxxx-xxxx-7xxx-yxxx-xxxxxxxxxxxx`
+	 *
+	 * Where:
+	 * - `7` indicates UUID version 7
+	 * - `y` represents the RFC 4122 variant (`8`, `9`, `a`, or `b`)
+	 *
+	 * @returns {string} A monotonic, lexicographically sortable UUIDv7 string.
+	 *
+	 * @throws {Error} If a secure crypto API is not available in the environment.
+	 *
+	 * @example
+	 * ```ts
+	 * const id = Utils.UUIDv7();
+	 * console.log(id);
+	 * // → "018f3e21-7c92-7b00-8f3a-5e3c9f3d4b2a"
+	 * ```
+	 *
+	 * @example
+	 * ```ts
+	 * // Monotonic behavior (IDs are ordered)
+	 * const a = Utils.UUIDv7();
+	 * const b = Utils.UUIDv7();
+	 *
+	 * console.log(a < b); // true
+	 * ```
+	 *
+	 * @example
+	 * ```ts
+	 * // Safe for database primary keys and indexes
+	 * const records = [
+	 *   { id: Utils.UUIDv7(), name: "Alice" },
+	 *   { id: Utils.UUIDv7(), name: "Bob" }
+	 * ];
+	 * ```
+	 *
+	 * @remarks
+	 * - UUIDv7 preserves chronological ordering when sorted lexicographically.
+	 * - Recommended over UUIDv4 for databases and event streams.
+	 * - Uses an internal monotonic counter to avoid collisions within the same millisecond.
+	 *
+	 * @category Identifiers
+	 * @see https://datatracker.ietf.org/doc/html/draft-ietf-uuidrev-rfc4122bis
 	 */
-	crypto: {
-		/**
-		 * Generates a new 256-bit AES-GCM key.
-		 *
-		 * @returns A Promise that resolves to a CryptoKey that can be used for encryption and decryption.
-		 *
-		 * @example
-		 * ```ts
-		 * const key = await generateKey();
-		 * ```
-		 */
-		async generateKey(): Promise<CryptoKey> {
-			if (typeof crypto !== "undefined" && typeof crypto.subtle !== "undefined") {
-				return crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+	UUIDv7: (): string => {
+		const now = Date.now();
+
+		if (now > lastTimestamp) {
+			lastTimestamp = now;
+			sequence = 0;
+		} else {
+			// Mesmo milissegundo (ou relógio que voltou): mantém o timestamp e avança o contador
+			sequence++;
+
+			if (sequence > 0x0fff) {
+				// Contador esgotado: avança 1 ms lógico para preservar a ordem
+				lastTimestamp++;
+				sequence = 0;
 			}
-			throw new Error("Crypto API not available.");
-		},
+		}
 
-		/**
-		 * Encrypts a string using AES-GCM algorithm and returns the result as a Base64 string.
-		 * @param text The plaintext string to encrypt.
-		 * @param key The CryptoKey used for encryption.
-		 * @returns A Promise that resolves to the encrypted Base64 string.
-		 *
-		 * @example
-		 * ```ts
-		 * const key = await generateKey();
-		 * const encrypted = await encrypt("Hello, World!", key);
-		 * console.log(encrypted);
-		 */
-		async encrypt(text: string, key: CryptoKey): Promise<string> {
-			if (typeof crypto !== "undefined" && typeof crypto.subtle !== "undefined") {
-				if (key.algorithm.name !== "AES-GCM") {
-					throw new Error("Invalid key algorithm. Only AES-GCM is supported.");
-				}
-			} else {
-				throw new Error("Crypto API not available.");
-			}
+		const timestamp = BigInt(lastTimestamp); // 48 bits
+		const seq = BigInt(sequence); // 12 bits
 
-			const iv = crypto.getRandomValues(new Uint8Array(12)); // Initialization Vector (IV)
-			const encodedText = new TextEncoder().encode(text);
-			const encryptedData = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encodedText);
+		// 62 bits aleatórios
+		let rand = 0n;
+		for (const byte of _randomBytes(8)) {
+			rand = (rand << 8n) | BigInt(byte);
+		}
+		rand &= (1n << 62n) - 1n;
 
-			// Concatenate IV + encrypted data and convert to Base64
-			const combined = new Uint8Array(iv.length + encryptedData.byteLength);
-			combined.set(iv, 0);
-			combined.set(new Uint8Array(encryptedData), iv.length);
+		const uuid =
+			(timestamp << 80n) |
+			(0x7n << 76n) | // versão 7
+			(seq << 64n) |
+			(0b10n << 62n) | // variante RFC (10xx)
+			rand;
 
-			return Buffer.from(combined).toString("base64");
-		},
-
-		/**
-		 * Decodes a Base64 string and decrypts the contents using the AES-GCM algorithm.
-		 * @param encryptedText The Base64 string to decrypt.
-		 * @param key The CryptoKey used for decryption.
-		 * @returns The decrypted string.
-		 *
-		 * @example
-		 * ```ts
-		 * const key = await generateKey();
-		 * const encrypted = await encrypt("Hello, World!", key);
-		 * const decrypted = await decrypt(encrypted, key);
-		 * console.log(decrypted);
-		 * ```
-		 */
-		async decrypt(encryptedText: string, key: CryptoKey): Promise<string> {
-			if (typeof crypto !== "undefined" && typeof crypto.subtle !== "undefined") {
-				if (key.algorithm.name !== "AES-GCM") {
-					throw new Error("Invalid key algorithm. Only AES-GCM is supported.");
-				}
-			} else {
-				throw new Error("Crypto API not available.");
-			}
-
-			const rawData = Buffer.from(encryptedText, "base64"); // Decodifica Base64 para Uint8Array
-			const iv = rawData.slice(0, 12); // Extrai o IV
-			const encryptedData = rawData.slice(12); // Extrai os dados criptografados
-
-			const decryptedData = (await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, encryptedData)) as ArrayBuffer;
-
-			return new TextDecoder().decode(decryptedData);
-		},
+		return [
+			(uuid >> 96n).toString(16).padStart(8, "0"),
+			((uuid >> 80n) & 0xffffn).toString(16).padStart(4, "0"),
+			((uuid >> 64n) & 0xffffn).toString(16).padStart(4, "0"),
+			((uuid >> 48n) & 0xffffn).toString(16).padStart(4, "0"),
+			(uuid & 0xffffffffffffn).toString(16).padStart(12, "0"),
+		].join("-");
 	},
 
 	/**
@@ -625,14 +639,14 @@ export const Utils = {
 	 *
 	 * @example
 	 * ```
-	 * await sleep(1000); // Pauses for 1 second
+	 * await Utils.sleep(1000); // Pauses for 1 second
 	 * ```
 	 *
 	 * @category Utils.sleep
 	 */
 	sleep: async (ms: number): Promise<void> => {
-		if (ms < 0 || Number.isNaN(ms)) {
-			throw new Error("The 'ms' parameter must be greater than 0.");
+		if (!(ms >= 0)) {
+			throw new Error("The 'ms' parameter must be a non-negative number.");
 		}
 
 		return new Promise((resolve) => setTimeout(resolve, ms));
@@ -650,7 +664,7 @@ export const Utils = {
 	 *
 	 * @example
 	 * ```
-	 * await retry(() => fetch('https://example.com/api/data'), {
+	 * await Utils.retry(() => fetch('https://example.com/api/data'), {
 	 *   retries: 5,
 	 *   delay: 500,
 	 *   onRetry: (error, attempt) => console.log(`Attempt ${attempt} failed with error ${error.message}`)
@@ -662,62 +676,65 @@ export const Utils = {
 	retry: async <T>(fn: () => Promise<T>, options: RetryOptions = {}): Promise<T> => {
 		const { retries = 3, delay = 1000, onRetry } = options;
 
-		if (delay < 1 || Number.isNaN(delay)) {
-			throw new Error("The 'delay' parameter must be greater than 0.");
+		if (!(delay >= 0)) {
+			throw new Error("The 'delay' parameter must be a non-negative number.");
 		}
 
-		for (let attempt = 1; attempt <= retries; attempt++) {
+		// "retries" = total de tentativas, incluindo a primeira chamada (mínimo 1)
+		const attempts = Math.max(1, Math.floor(retries) || 1);
+
+		for (let attempt = 1; attempt <= attempts; attempt++) {
 			try {
 				return await fn();
 			} catch (error) {
-				if (attempt === retries) throw error;
+				if (attempt === attempts) throw error;
 
 				onRetry?.(error as Error, attempt);
 				await Utils.sleep(delay);
 			}
 		}
 
-		// If we reach this point, all attempts have failed
+		// Inalcançável: o laço sempre retorna ou lança
 		throw new Error("Retry attempts exhausted");
 	},
 
 	/**
 	 * Memoizes a function to avoid redundant computation.
 	 *
+	 * The default cache key is `JSON.stringify` of the arguments, so it fits primitives and plain data.
+	 * For objects with circular references, functions or identity semantics, pass your own `key`.
+	 *
 	 * @param fn - The function to memoize.
-	 * @returns A memoized version of the function.
+	 * @param options.key - Builds the cache key from the arguments. Defaults to a JSON-based key.
+	 * @param options.maxSize - Max cached entries; the oldest is evicted first. Defaults to unlimited.
 	 *
 	 * @example
 	 * ```ts
-	 * const add = (a: number, b: number) => a + b;
-	 * const memoizedAdd = memoize(add);
+	 * const add = Utils.memoize((a: number, b: number) => a + b, { maxSize: 100 });
+	 * add(1, 2); // computes
+	 * add(1, 2); // cached
+	 * add.clear();
 	 *
-	 * const result1 = memoizedAdd(1, 2); // Calls the original function
-	 * const result2 = memoizedAdd(1, 2); // Returns cached result
-	 * ```
-	 *
-	 * @remarks
-	 * The memoized function has a `clear` method that can be used to clear the cache.
-	 *
-	 * ```ts
-	 * memoizedAdd.clear(); // Clears the cache
+	 * const byId = Utils.memoize((user: { id: number }) => load(user), { key: (user) => user.id });
 	 * ```
 	 *
 	 * @category Utils.memoize
 	 */
-	memoize: <P extends unknown[], R>(fn: (...args: P) => R): MemoizedFn<P, R> => {
-		const cache = new Map<string, R>();
+	memoize: <P extends unknown[], R>(fn: (...args: P) => R, options: { key?: (...args: P) => unknown; maxSize?: number } = {}): MemoizedFn<P, R> => {
+		const { key: resolveKey = _defaultMemoKey, maxSize = Number.POSITIVE_INFINITY } = options;
+		const cache = new Map<unknown, R>();
 
 		const memoized = (...args: P): R => {
-			const key = JSON.stringify(args);
+			const key = resolveKey(...args);
 
-			if (cache.has(key)) {
-				return cache.get(key) as R;
-			}
+			if (cache.has(key)) return cache.get(key) as R;
 
-			// Call the original function if the result is not cached
 			const result = fn(...args);
 			cache.set(key, result);
+
+			// FIFO: descarta a entrada mais antiga ao ultrapassar o limite
+			if (cache.size > maxSize) cache.delete(cache.keys().next().value);
+
 			return result;
 		};
 
@@ -726,85 +743,72 @@ export const Utils = {
 	},
 
 	/**
-	 * Creates a debounced version of the given function. Debouncing is a technique for
-	 * optimizing performance by delaying the execution of a function until a specified
-	 * delay has passed since the last time it was called.
-	 * @param fn - The function to debounce.
-	 * @param wait - The delay in milliseconds.
-	 * @returns A debounced version of the function.
+	 * Creates a debounced version of `fn`: it runs `wait` ms after the LAST call.
 	 *
 	 * @example
 	 * ```ts
-	 * const add = (a: number, b: number) => a + b;
-	 * const debouncedAdd = debounce(add, 500);
-	 *
-	 * debouncedAdd(1, 2); // Calls the function immediately
-	 * debouncedAdd(3, 4); // Calls the function after 500ms
-	 *
-	 * const debouncedSearch = debounce(searchFunction, 300);
-	 * input.addEventListener('input', debouncedSearch);
+	 * const save = Utils.debounce((text: string) => api.save(text), 500);
+	 * save("a");
+	 * save("ab"); // only this one runs, 500 ms after the last call
+	 * save.cancel(); // drops the pending call
 	 * ```
 	 *
 	 * @category Utils.debounce
 	 */
-	debounce: <T extends (...args: unknown[]) => unknown>(fn: T, wait: number): T => {
-		let timeoutId: NodeJS.Timeout;
+	debounce: <P extends unknown[]>(fn: (...args: P) => unknown, wait: number): ((...args: P) => void) & { cancel: () => void } => {
+		let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-		return function (this: unknown, ...args: Parameters<T>) {
+		const debounced = function (this: unknown, ...args: P): void {
 			clearTimeout(timeoutId);
 			timeoutId = setTimeout(() => fn.apply(this, args), wait);
-		} as T;
+		};
+
+		debounced.cancel = (): void => {
+			clearTimeout(timeoutId);
+			timeoutId = undefined;
+		};
+
+		return debounced;
 	},
 
 	/**
-	 * Creates a throttled version of the given function. Throttling is a technique for
-	 * optimizing performance by limiting the number of times a function can be called
-	 * within a specified time window.
-	 * @param fn - The function to throttle.
-	 * @param wait - The time window in milliseconds.
-	 * @returns A throttled version of the function.
-	 *
-	 * @example
-	 * ```ts
-	 * const add = (a: number, b: number) => a + b;
-	 * const throttledAdd = throttle(add, 500);
-	 *
-	 * throttledAdd(1, 2); // Calls the function immediately
-	 * throttledAdd(3, 4); // Calls the function after 500ms if the previous call was outside the time window
-	 *
-	 * const throttledScroll = throttle(handleScroll, 200);
-	 * window.addEventListener('scroll', throttledScroll);
-	 * ```
+	 * Creates a throttled version of `fn`: it runs at most once per `wait` ms.
+	 * The first call runs immediately; calls inside the window schedule one trailing run with the latest arguments.
+	 * Returns the result of the last execution (`undefined` before the first one).
 	 *
 	 * @category Utils.throttle
 	 */
-	throttle: <T extends (...args: unknown[]) => unknown>(fn: T, wait: number): ((...args: Parameters<T>) => ReturnType<T>) => {
+	throttle: <P extends unknown[], R>(fn: (...args: P) => R, wait: number): ((...args: P) => R | undefined) & { cancel: () => void } => {
 		let lastRun = 0;
-		let timeoutId: NodeJS.Timeout;
-		let lastResult: ReturnType<T>;
+		let timeoutId: ReturnType<typeof setTimeout> | undefined;
+		let lastResult: R | undefined;
 
-		return (...args: Parameters<T>): ReturnType<T> => {
+		const throttled = (...args: P): R | undefined => {
 			const now = Date.now();
-			const timeLastRun = now - lastRun;
+			const elapsed = now - lastRun;
 
-			if (timeLastRun >= wait) {
-				lastResult = fn(...args) as ReturnType<T>;
+			clearTimeout(timeoutId); // só pode existir um disparo pendente
+
+			if (elapsed >= wait) {
 				lastRun = now;
+				lastResult = fn(...args);
 				return lastResult;
 			}
 
-			if (timeoutId) clearTimeout(timeoutId);
-
-			const remainingTime = wait - timeLastRun;
-
 			timeoutId = setTimeout(() => {
 				lastRun = Date.now();
-				lastResult = fn(...args) as ReturnType<T>;
-			}, remainingTime);
+				lastResult = fn(...args);
+			}, wait - elapsed);
 
-			// Return the last result
 			return lastResult;
 		};
+
+		throttled.cancel = (): void => {
+			clearTimeout(timeoutId);
+			timeoutId = undefined;
+		};
+
+		return throttled;
 	},
 
 	/**
@@ -835,8 +839,8 @@ export const Utils = {
 
 		return (...args: P): R => {
 			if (!called) {
-				called = true;
 				result = fn(...args);
+				called = true;
 			}
 			return result;
 		};
@@ -863,14 +867,14 @@ export const Utils = {
 	 * ```
 	 * @category Utils.pipe
 	 */
-	pipe: <T extends unknown[], R>(...fns: { [K in keyof T]: Fn<any, any> }): ((arg: T[0]) => R) => {
+	pipe: <T extends unknown[], R>(...fns: { [K in keyof T]: Fn<never, unknown> }): ((arg: T[0]) => R) => {
 		if (fns.length === 0) {
 			throw new Error("No functions provided to pipe");
 		}
 		if (fns.length === 1) {
-			return fns[0];
+			return fns[0] as (arg: T[0]) => R;
 		}
-		return fns.reduce((acc, fn) => (input) => fn(acc(input))) as (arg: T[0]) => R;
+		return fns.reduce((acc, fn) => (input) => fn(acc(input) as never)) as (arg: T[0]) => R;
 	},
 	// pipe: <T extends AnyValue[], R>(...fns: { [K in keyof T]: Fn<AnyValue, AnyValue> }): ((arg: T[0]) => R) => {
 	// 	if (fns.length === 0) {
@@ -909,14 +913,14 @@ export const Utils = {
 	 * ```
 	 * @category Utils.compose
 	 */
-	compose: <T extends unknown[], R>(...fns: { [K in keyof T]: Fn<any, any> }): ((arg: T[0]) => R) => {
+	compose: <T extends unknown[], R>(...fns: { [K in keyof T]: Fn<never, unknown> }): ((arg: T[0]) => R) => {
 		if (fns.length === 0) {
 			throw new Error("No functions provided to compose");
 		}
 		if (fns.length === 1) {
-			return fns[0];
+			return fns[0] as (arg: T[0]) => R;
 		}
-		return fns.reduceRight((acc, fn) => (input) => fn(acc(input))) as (arg: T[0]) => R;
+		return fns.reduceRight((acc, fn) => (input) => fn(acc(input) as never)) as (arg: T[0]) => R;
 	},
 	// compose<T>(...fns: Array<(arg: T) => T>): (arg: T) => T {
 	// 	// return pipe(...fns.reverse());
@@ -1002,7 +1006,7 @@ export const Utils = {
 	 *
 	 * @category Utils.omit
 	 */
-	omit: <T extends Record<string, unknown>, K extends keyof T>(obj: T, keys: readonly K[]): Omit<T, K> => {
+	omit: <T extends object, K extends keyof T>(obj: T, keys: readonly K[]): Omit<T, K> => {
 		if (typeof obj !== "object" || obj === null) {
 			throw new Error("The 'obj' parameter must be a non-null object.");
 		}
@@ -1034,7 +1038,7 @@ export const Utils = {
 	 * @category Utils.deepOmit
 	 *
 	 */
-	deepOmit: <T extends Record<string, unknown>>(obj: T, paths: readonly string[]): Partial<T> => {
+	deepOmit: <T extends object>(obj: T, paths: readonly string[]): Partial<T> => {
 		if (typeof obj !== "object" || obj === null) {
 			throw new Error("The 'obj' parameter must be a non-null object.");
 		}
@@ -1042,37 +1046,46 @@ export const Utils = {
 			throw new Error("The 'paths' parameter must be an array of strings.");
 		}
 
-		// Clonagem profunda segura
-		const clone = typeof structuredClone === "function" ? structuredClone(obj) : JSON.parse(JSON.stringify(obj));
+		const clone = structuredClone(obj) as Record<string, unknown>;
+		const REMOVED = Symbol("removed");
+		const touched = new Set<unknown[]>();
 
 		for (const path of paths) {
-			const parts = path.split(".");
-			let current = clone;
+			const keys = _parsePath(path);
+			const last = keys.at(-1);
+			if (last === undefined) continue;
 
-			for (let i = 0; i < parts.length - 1; i++) {
-				const key = parts[i];
-				if (!(key in current)) {
-					current = undefined;
+			let parent: unknown = clone;
+			for (const key of keys.slice(0, -1)) {
+				if (parent === null || typeof parent !== "object" || !_hasOwn(parent, key)) {
+					parent = undefined;
 					break;
 				}
-				current = current[key];
+				parent = (parent as Record<string, unknown>)[key];
 			}
 
-			if (current !== undefined) {
-				const last = parts.at(-1);
+			if (parent === null || typeof parent !== "object" || !_hasOwn(parent, last)) continue;
 
-				if (last) {
-					// Se for array e last for índice
-					if (Array.isArray(current) && !Number.isNaN(Number(last))) {
-						current.splice(Number(last), 1);
-					} else {
-						delete current[last];
-					}
-				}
+			if (Array.isArray(parent)) {
+				if (!/^\d+$/.test(last)) continue;
+				// Só marca: os índices dos outros paths continuam valendo até a compactação
+				parent[Number(last)] = REMOVED;
+				touched.add(parent);
+			} else {
+				delete (parent as Record<string, unknown>)[last];
 			}
 		}
 
-		return clone;
+		// Compacta os arrays que tiveram itens removidos
+		for (const arr of touched) {
+			let write = 0;
+			for (let read = 0; read < arr.length; read++) {
+				if (arr[read] !== REMOVED) arr[write++] = arr[read];
+			}
+			arr.length = write;
+		}
+
+		return clone as Partial<T>;
 	},
 
 	/**
@@ -1091,7 +1104,7 @@ export const Utils = {
 	 *
 	 * @category Utils.pick
 	 */
-	pick: <T extends Record<string, unknown>, K extends keyof T>(obj: T, keys: readonly K[]): Pick<T, K> => {
+	pick: <T extends object, K extends keyof T>(obj: T, keys: readonly K[]): Pick<T, K> => {
 		if (typeof obj !== "object" || obj === null) {
 			throw new Error("The 'obj' parameter must be a non-null object.");
 		}
@@ -1099,7 +1112,7 @@ export const Utils = {
 			throw new Error("The 'keys' parameter must be an array of strings.");
 		}
 
-		return Object.fromEntries(keys.filter((key) => key in obj).map((key) => [key, obj[key]])) as Pick<T, K>;
+		return Object.fromEntries((keys as readonly K[]).filter((key) => _hasOwn(obj, key)).map((key) => [key, obj[key]] as const)) as Pick<T, K>;
 	},
 
 	/**
@@ -1123,7 +1136,7 @@ export const Utils = {
 	 *
 	 * @category Utils.deepPick
 	 */
-	deepPick: <T extends Record<string, unknown>>(obj: T, paths: readonly string[]): Partial<T> => {
+	deepPick: <T extends object>(obj: T, paths: readonly string[]): Partial<T> => {
 		if (typeof obj !== "object" || obj === null) {
 			throw new Error("The 'obj' parameter must be a non-null object.");
 		}
@@ -1131,70 +1144,70 @@ export const Utils = {
 			throw new Error("The 'paths' parameter must be an array of strings.");
 		}
 
-		const result = {};
+		const result: Record<string, unknown> = {};
+		const sparse = new Set<unknown[]>(); // arrays criados aqui, com "buracos" a compactar
 
 		for (const path of paths) {
-			const parts = path.split(".");
-			let currentSrc: T = obj;
-			let currentDst: Record<string, unknown> = result;
+			const keys = _parsePath(path);
+			let src: unknown = obj;
+			let dst: Record<string, unknown> = result;
 
-			for (let i = 0; i < parts.length; i++) {
-				const key = parts[i];
-				if (!(key in currentSrc)) break;
+			for (let i = 0; i < keys.length; i++) {
+				const key = keys[i];
+				if (src === null || typeof src !== "object" || !_hasOwn(src, key)) break;
 
-				// Se for o último nó, copia valor
-				if (i === parts.length - 1) {
-					// deep clone para não compartilhar referência.
-					currentDst[key] = typeof structuredClone === "function" ? structuredClone(currentSrc[key]) : JSON.parse(JSON.stringify(currentSrc[key]));
-				} else {
-					// Se próximo nível não existir em destino, cria (array ou objeto)
-					if (!(key in currentDst)) {
-						currentDst[key] = Array.isArray(currentSrc[key]) ? [] : {};
-					}
-					currentDst = currentDst[key] as Record<string, unknown>;
-					currentSrc = currentSrc[key] as T;
+				const value = (src as Record<string, unknown>)[key];
+
+				if (i === keys.length - 1) {
+					dst[key] = structuredClone(value); // clone profundo: não compartilha referência
+					break;
 				}
+
+				if (value === null || typeof value !== "object") break; // não dá para descer
+
+				const existing = _hasOwn(dst, key) ? dst[key] : undefined;
+				if (existing === null || typeof existing !== "object") {
+					const created: Record<string, unknown> | unknown[] = Array.isArray(value) ? [] : {};
+					if (Array.isArray(created)) sparse.add(created);
+					dst[key] = created;
+				}
+
+				dst = dst[key] as Record<string, unknown>;
+				src = value;
 			}
 		}
 
-		// Limpa arrays vazios
-		const cleanArrays = <T>(obj: T): T => {
-			if (Array.isArray(obj)) {
-				return obj.filter((v) => v !== undefined).map(cleanArrays) as unknown as T;
-			}
-			if (obj && typeof obj === "object") {
-				return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, cleanArrays(v)])) as unknown as T;
-			}
-			return obj;
-		};
+		// Compacta os arrays esparsos (ex.: 'childs.2' deixa buracos nos índices 0 e 1)
+		for (const arr of sparse) {
+			const dense = arr.filter(() => true); // filter ignora buracos
+			arr.length = 0;
+			for (let i = 0; i < dense.length; i++) arr[i] = dense[i];
+		}
 
-		// e no final da sua função:
-		return cleanArrays(result);
+		return result as Partial<T>;
 	},
 
 	/**
-	 * Returns the day of the year (1-365) (ISO 8601)
+	 * Returns the day of the year (1-366) in the local time zone.
 	 *
 	 * @param {Date|string|number} [input=new Date()] - The date to get the day of the year for.
 	 * @returns {number} The day of the year (1-365).
 	 *
 	 * @example
 	 * ```ts
-	 * const today = new Date();
-	 * const dayOfYear = Utils.dayOfYear(today);
-	 * console.log(dayOfYear); // 1-365
+	 * Utils.dayOfYear('2025-03-01'); // 60
+	 * Utils.dayOfYear('2024-12-31'); // 366
 	 * ```
 	 *
 	 * @category Utils.dayOfYear
 	 */
 	dayOfYear: (input: Date | string | number = new Date()): number => {
 		const date = To.date(input);
-		// Zera a hora para evitar problemas de timezone
-		const start = new Date(Date.UTC(date.getUTCFullYear(), 0, 0));
-		const current = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-		const oneDay = 1000 * 60 * 60 * 24;
+		// Date.UTC só serve de régua de dias: evita as lacunas do horário de verão
+		const current = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+		const start = Date.UTC(date.getFullYear(), 0, 0);
 
-		return Math.floor((current - start.getTime()) / oneDay);
+		return Math.round((current - start) / 86_400_000);
 	},
 
 	/**
@@ -1204,46 +1217,49 @@ export const Utils = {
 	 * @param {number} [month=new Date().getMonth() + 1] - The month to get the number of days for (1-12).
 	 * @returns {number} The number of days in the given month.
 	 *
+	 * @throws {Error} If year is not an integer or month is not between 1 and 12.
+	 *
 	 * @example
 	 * ```ts
-	 * const daysInMonth = Utils.daysInMonth(2025, 1);
-	 * console.log(daysInMonth); // 30-31
+	 * Utils.daysInMonth(2025, 1); // 31
+	 * Utils.daysInMonth(2024, 2); // 29
 	 * ```
 	 *
 	 * @category Utils.daysInMonth
 	 */
 	daysInMonth: (year: number = new Date().getFullYear(), month: number = new Date().getMonth() + 1): number => {
-		return new Date(year, month, 0).getDate();
+		if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+			throw new Error("Year must be an integer and month must be between 1 and 12.");
+		}
+
+		return new Date(Date.UTC(year, month, 0)).getUTCDate();
 	},
 
 	/**
-	 * Returns the week of the year (ISO 8601)
+	 * Returns the ISO 8601 week number (1-53) in the local time zone.
 	 *
 	 * @param {Date|string|number} [input=new Date()] - The date to get the week of the year for.
 	 * @returns {number} The week of the year (1-53).
 	 *
 	 * @example
 	 * ```ts
-	 * const today = new Date();
-	 * const weekOfYear = Utils.weekOfYear(today);
-	 * console.log(weekOfYear); // 1-53
+	 * Utils.weekOfYear('2025-01-01'); // 1
+	 * Utils.weekOfYear('2024-12-30'); // 1 (semana ISO pertence a 2025)
 	 * ```
 	 *
 	 * @category Utils.weekOfYear
 	 */
 	weekOfYear: (input: Date | string | number = new Date()): number => {
 		const date = To.date(input);
-		const temp = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+		const temp = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
 
 		// Ajusta para a quinta-feira da semana atual (regra ISO)
 		const day = temp.getUTCDay() || 7;
 		temp.setUTCDate(temp.getUTCDate() + 4 - day);
 
-		// Calcula o número da semana
-		const yearStart = new Date(Date.UTC(temp.getUTCFullYear(), 0, 1));
-		const weekNo = Math.ceil(((Number(temp) - Number(yearStart)) / 86400000 + 1) / 7);
+		const yearStart = Date.UTC(temp.getUTCFullYear(), 0, 1);
 
-		return weekNo;
+		return Math.ceil(((temp.getTime() - yearStart) / 86_400_000 + 1) / 7);
 	},
 
 	/**
