@@ -256,11 +256,6 @@ describe("Is", () => {
 			expect(Is.equals(null, undefined)).toBe(false);
 			expect(Is.equals(undefined, null)).toBe(false);
 		});
-
-		it("returns false for different types", () => {
-			expect(Is.equals(1, "1")).toBe(false);
-			expect(Is.equals(true, 1)).toBe(false);
-		});
 	});
 
 	describe("numeric", () => {

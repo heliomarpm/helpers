@@ -381,7 +381,7 @@ describe("Format Class", () => {
 		});
 	});
 
-	describe("date", () => {
+	describe("date formatting options and edge cases", () => {
 		it("should format date with default format", () => {
 			const date = "2025-03-01 17:33:44.135";
 
@@ -414,7 +414,7 @@ describe("Format Class", () => {
 			expect(Format.date(Date.parse(iso), format)).toBe(Format.date(new Date(iso), format));
 		});
 
-		it("should format date with default format", () => {
+		it("should format Date object with dd/MM/yyyy format", () => {
 			const date = new Date(2024, 7, 1);
 			const formattedDate = Format.date(date, "dd/MM/yyyy");
 			expect(formattedDate).toBe("01/08/2024");
@@ -544,7 +544,7 @@ describe("Format Class", () => {
 			expect(formattedDate).toBe("5:33:44 pm");
 		});
 
-		it("should handle date with timezone offset", () => {
+		it("should handle date with timezone offset and AM/PM format", () => {
 			const date = new Date("2025-03-03 17:33:44.135");
 			const formattedDate = Format.date(date, "hh:mm:ss A");
 			expect(formattedDate).toBe("05:33:44 PM");
@@ -562,7 +562,7 @@ describe("Format Class", () => {
 		});
 	});
 
-	describe("abbreviateNumber", () => {
+	describe("abbreviateNumber edge cases and locales", () => {
 		it("abbreviates numbers with different magnitudes", () => {
 			expect(Format.abbreviateNumber(1500)).toBe("1.5K");
 			expect(Format.abbreviateNumber(2000000)).toBe("2M");
@@ -691,7 +691,7 @@ describe("Format Class", () => {
 			expect(Format.maskItParts("+55 (11) 91888-0000", "#", 1)).toBe("+5# (1#) 9####-0###");
 		});
 
-		it("should mask a string with custom mask character and visible characters", () => {
+		it("should mask a formatted document with custom mask character and visible characters", () => {
 			expect(Format.maskItParts("123.444.555-67", "_", 2)).toBe("12_.44_.55_-67");
 		});
 
