@@ -1262,6 +1262,39 @@ describe("Utils", () => {
 		it("should throw an error if the paths parameter is not an array", () => {
 			expect(() => Utils.deepOmit({} as never, "paths" as never)).toThrow("The 'paths' parameter must be an array of strings.");
 		});
+
+		it("should ignore paths with missing intermediate parents", () => {
+			const obj = { a: { b: 1 } };
+			expect(Utils.deepOmit(obj, ["a.missing.c"])).toEqual({ a: { b: 1 } });
+		});
+
+		it("should guard against unsafe path segments in getNestedValue and setNestedValue", () => {
+			const obj: Record<string, unknown> = { a: 1 };
+			expect(Utils.getNestedValue(obj, "__proto__.polluted")).toBeUndefined();
+			expect(() => Utils.setNestedValue(obj, "a.__proto__", 1)).toThrow('Unsafe path segment in "a.__proto__"');
+		});
+
+		it("should cancel pending debounce and throttle timers", () => {
+			vi.useFakeTimers();
+			try {
+				const debouncedFn = vi.fn();
+				const debounced = Utils.debounce(debouncedFn, 100);
+				debounced();
+				debounced.cancel();
+				vi.advanceTimersByTime(150);
+				expect(debouncedFn).not.toHaveBeenCalled();
+
+				const throttledFn = vi.fn();
+				const throttled = Utils.throttle(throttledFn, 100);
+				throttled();
+				throttled();
+				throttled.cancel();
+				vi.advanceTimersByTime(150);
+				expect(throttledFn).toHaveBeenCalledTimes(1);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
 	});
 
 	describe("pick function", () => {
@@ -1523,6 +1556,12 @@ describe("Utils", () => {
 		it("should return the correct number of days in a given month (February in a non-leap year)", () => {
 			const daysInMonth = Utils.daysInMonth(2021, 2);
 			expect(daysInMonth).toBe(28);
+		});
+
+		it("should throw for invalid year or month", () => {
+			expect(() => Utils.daysInMonth(2021, 0)).toThrow("Year must be an integer and month must be between 1 and 12.");
+			expect(() => Utils.daysInMonth(2021, 13)).toThrow("Year must be an integer and month must be between 1 and 12.");
+			expect(() => Utils.daysInMonth(2021.5, 2)).toThrow("Year must be an integer and month must be between 1 and 12.");
 		});
 	});
 
