@@ -144,3 +144,7 @@ coverage
 .docs/app/*
 .doc/logo.png
 #!.docs/app/typedoc-sidebar.json
+
+
+#Ignore vscode AI rules
+.github/instructions/codacy.instructions.md

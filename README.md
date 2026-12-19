@@ -428,30 +428,30 @@ Feel free to use, customize, and extend these capabilities within your own devel
 ---
 
 <!-- Sponsor badges -->
-
-<!-- GitHub Actions badges -->
-
-<!-- https://img.shields.io/endpoint?url=https://heliomarpm.github.io/cryptoh/coverage-badge.json&label=coverage&suffix=%25 -->
-
-<!-- other badges -->
-
-[url-codefactor]: https://www.codefactor.io/repository/github/heliomarpm/helpers
-[url-codefactor-badge]: https://www.codefactor.io/repository/github/heliomarpm/helpers/badge
-[url-coverage-badge]: https://img.shields.io/endpoint?url=https://heliomarpm.github.io/cryptoh/coverage/coverage-badge.json
-[url-coverage-report]: https://heliomarpm.github.io/cryptoh/coverage
-[url-deepscan]: https://deepscan.io/dashboard#view=project&tid=19612&pid=28935&bid=933374
-[url-deepscan-badge]: https://deepscan.io/api/teams/19612/projects/28935/branches/933374/badge/grade.svg
-[url-downloads]: http://badge.fury.io/js/@heliomarpm/helpers.svg
-[url-downloads-badge]: https://img.shields.io/npm/d18m/@heliomarpm/helpers.svg
 [url-github-sponsors]: https://github.com/sponsors/heliomarpm
 [url-github-sponsors-badge]: https://img.shields.io/badge/GitHub%20-Sponsor-1C1E26?style=for-the-badge&labelColor=1C1E26&color=db61a2
 [url-kofi]: https://ko-fi.com/heliomarpm
 [url-kofi-badge]: https://img.shields.io/badge/kofi-1C1E26?style=for-the-badge&labelColor=1C1E26&color=ff5f5f
 [url-liberapay]: https://liberapay.com/heliomarpm
 [url-liberapay-badge]: https://img.shields.io/badge/liberapay-1C1E26?style=for-the-badge&labelColor=1C1E26&color=f6c915
-[url-npm]: https://www.npmjs.com/package/@heliomarpm/helpers
-[url-npm-badge]: https://img.shields.io/npm/v/@heliomarpm/helpers.svg
 [url-paypal]: https://bit.ly/paypal-sponsor-heliomarpm
 [url-paypal-badge]: https://img.shields.io/badge/donate%20on-paypal-1C1E26?style=for-the-badge&labelColor=1C1E26&color=0475fe
-[url-test]: https://github.com/heliomarpm/cryptoh/actions/workflows/0.test.yml
-[url-test-badge]: https://github.com/heliomarpm/cryptoh/actions/workflows/0.test.yml/badge.svg
+
+<!-- GitHub Actions badges -->
+[url-test]: https://github.com/heliomarpm/helpers/actions/workflows/0.test.yml
+[url-test-badge]: https://github.com/heliomarpm/helpers/actions/workflows/0.test.yml/badge.svg
+[url-coverage-badge]: https://img.shields.io/endpoint?url=https://heliomarpm.github.io/helpers/coverage/coverage-badge.json
+[url-coverage-report]: https://heliomarpm.github.io/helpers/coverage
+[url-codeql]: https://github.com/heliomarpm/helpers/actions/workflows/codeql.yml/badge.svg 
+
+<!-- https://img.shields.io/endpoint?url=https://heliomarpm.github.io/helpers/coverage-badge.json&label=coverage&suffix=%25 -->
+
+<!-- other badges -->
+[url-codefactor]: https://www.codefactor.io/repository/github/heliomarpm/helpers
+[url-codefactor-badge]: https://www.codefactor.io/repository/github/heliomarpm/helpers/badge
+[url-deepscan]: https://deepscan.io/dashboard#view=project&tid=19612&pid=28935&bid=933374
+[url-deepscan-badge]: https://deepscan.io/api/teams/19612/projects/28935/branches/933374/badge/grade.svg
+[url-downloads]: http://badge.fury.io/js/@heliomarpm/helpers.svg
+[url-downloads-badge]: https://img.shields.io/npm/d18m/@heliomarpm/helpers.svg
+[url-npm]: https://www.npmjs.com/package/@heliomarpm/helpers
+[url-npm-badge]: https://img.shields.io/npm/v/@heliomarpm/helpers.svg
