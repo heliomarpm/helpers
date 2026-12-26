@@ -18,7 +18,7 @@ Unacceptable behavior includes:
 * The use of sexualized language or imagery
 * Trolling, insulting, or derogatory comments
 * Public or private harassment
-* Publishing others’ private information without explicit permission
+* Publishing others private information without explicit permission
 
 ## 📞 Reporting Issues
 

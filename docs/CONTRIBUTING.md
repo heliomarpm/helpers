@@ -10,6 +10,7 @@ Thank you for considering contributing to this project! Your help makes it bette
    ```bash
    git checkout -b feature/my-new-feature
    ```
+
 3. **Commit your changes** using [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
 4. **Push to your fork** and open a Pull Request
 
@@ -28,8 +29,6 @@ Thank you for considering contributing to this project! Your help makes it bette
 * `npm run release:test` — dry run semantic release 
 -->
 
-
-
 ## Commit Message Format
 
 All commit messages on `main` should follow the conventional commits format. For example:
@@ -42,22 +41,22 @@ All commit messages on `main` should follow the conventional commits format. For
 
 The supported types are:
 
-- No version update:
-  - **build**: Changes that affect the build system or external dependencies (example scopes: gulp, broccoli, npm)
-  - **chore**: A change that doesn't fall under any other types that affect the patch version such as removing an unused file
-  - **ci**: Changes to the CI configuration files and scripts
-  - **docs**: Documentation only changes
-  - **perf**: A code change that improves performance
-  - **refactor**: A code change that neither fixes a bug nor adds a feature
-  - **style**: Changes that do not affect the meaning of the code (white-space, formatting, missing semi-colons, etc)
-  - **test**: Adding missing tests or correcting existing tests
-- Patch version update:
-  - **fix**: A bug fix
-  - **revert**: Reverts a previous commit
-- Minor version update:
-  - **feat**: A new feature
-- Major version update:
-  - **breaking** or **breaking change**: A breaking change
+* No version update:
+  * **build**: Changes that affect the build system or external dependencies (example scopes: gulp, broccoli, npm)
+  * **chore**: A change that doesn't fall under any other types that affect the patch version such as removing an unused file
+  * **ci**: Changes to the CI configuration files and scripts
+  * **docs**: Documentation only changes
+  * **perf**: A code change that improves performance
+  * **refactor**: A code change that neither fixes a bug nor adds a feature
+  * **style**: Changes that do not affect the meaning of the code (white-space, formatting, missing semi-colons, etc)
+  * **test**: Adding missing tests or correcting existing tests
+* Patch version update:
+  * **fix**: A bug fix
+  * **revert**: Reverts a previous commit
+* Minor version update:
+  * **feat**: A new feature
+* Major version update:
+  * **breaking** or **breaking change**: A breaking change
 
 ## 📑 License
 
