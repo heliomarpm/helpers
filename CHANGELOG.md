@@ -1,3 +1,10 @@
+## [0.6.1](https://github.com/heliomarpm/helpers/compare/v0.6.0...v0.6.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **utils:** 🐛 corrigir retorno de semana 53 e atualizar badges de download no README ([81d6680](https://github.com/heliomarpm/helpers/commit/81d6680720ea91268d7fa2048463b034dd14417a))
+
 # [0.6.0](https://github.com/heliomarpm/helpers/compare/v0.5.1...v0.6.0) (2026-12-13)
 
 
