@@ -1576,7 +1576,13 @@ describe("Utils", () => {
 			const date = new Date();
 			const result = Utils.weekOfYear(date);
 			expect(result).toBeGreaterThanOrEqual(1);
-			expect(result).toBeLessThanOrEqual(52);
+			expect(result).toBeLessThanOrEqual(53);
+		});
+
+		it("should return week 53 for a date in ISO week 53", () => {
+			const date = new Date(2026, 11, 30);
+			const result = Utils.weekOfYear(date);
+			expect(result).toBe(53);
 		});
 
 		it("should return the correct week of the year for a string input", () => {

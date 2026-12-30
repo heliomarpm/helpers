@@ -11,11 +11,12 @@
   [![CodeFactor][url-codefactor-badge]][url-codefactor]
   [![Test][url-test-badge]][url-test]
   [![Coverage][url-coverage-badge]][url-coverage-report]
-  [![NPM Version][url-npm-badge]][url-npm]
-  [![Downloads][url-downloads-badge]][url-downloads]  
-
   ![Stack][stack-badge]
   [![License][url-license-badge]][url-license]
+
+  [![NPM Version][url-npm-badge]][url-npm]
+  [![Downloads][url-downloads-badge]][url-downloads]
+  [![Downloads][url-downloads-badge-m]][url-downloads]
 
   <!-- <p>
     <a href="https://error-tracker-php.vercel.app"><img src="https://img.shields.io/badge/Demo-Testar%20no%20Navegador-00c2ca?style=for-the-badge&logo=vercel&labelColor=1C1E26" alt="Live Demo" /></a>
@@ -446,6 +447,7 @@ Feel free to use, customize, and extend these capabilities within your own devel
 [url-deepscan-badge]: https://deepscan.io/api/teams/19612/projects/28935/branches/933374/badge/grade.svg
 [url-downloads]: http://badge.fury.io/js/@heliomarpm/helpers.svg
 [url-downloads-badge]: https://img.shields.io/npm/d18m/@heliomarpm/helpers.svg
+[url-downloads-badge-m]: https://img.shields.io/npm/dm/@heliomarpm/helpers.svg
 [url-npm]: https://www.npmjs.com/package/@heliomarpm/helpers
 [url-npm-badge]: https://img.shields.io/npm/v/@heliomarpm/helpers.svg
 
