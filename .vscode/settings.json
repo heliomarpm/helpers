@@ -1,21 +1,48 @@
 {
-  "editor.formatOnSave": true,
-  "typescript.validate.enable": true,
   "editor.codeActionsOnSave": {
-    "source.fixAll.biome": "explicit",
-    "source.organizeImports.biome": "explicit"
+    "source": "always",
+    "source.sort.json": "never",
+    "source.fixAll.eslint": "always",
+    "source.fixAll.stylelint": "always",
+    "source.organizeImports": "explicit",
+    "source.sortAndRemoveImports": "explicit",
+    "source.removeUnusedImports": "explicit"
   },
+  "editor.rulers": [
+    160
+  ],
+  "editor.tabCompletion": "on",
+  "editor.formatOnPaste": true,
+  "editor.formatOnSave": false,
+  "errorLens.onSave": true,
   "errorLens.codeLensEnabled": true,
   "errorLens.gutterIconsEnabled": true,
-  "errorLens.messageTemplate": "[$source]($code) $message (+$count)",
+  "errorLens.fontSize": "-4",
+  "errorLens.messageTemplate": "[$count] $severity $message $source($code)",
+  "errorLens.statusBarMessageTemplate": "[$count] $severity $message $source($code)",
+  "errorLens.codeLensTemplate": "[$count] $severity $message $source($code)",
+  "errorLens.decorations": {
+    "errorMessage": {
+      // "textDecoration": ";background:linear-gradient(to right, #0088ff, #0a9c33);border-radius:0.3em;padding:0 0.5ch;",
+      "textDecoration": ";background:linear-gradient(90deg,rgba(131, 58, 180, 1) 0%, rgba(253, 29, 29, 1) 50%, rgba(252, 176, 69, 1) 100%);",
+      "color": "#fff",
+      // "fontWeight": "bold",
+    },
+  },
   "github.copilot.chat.reviewSelection.instructions": [
     {
-      "text": "Revise o código selecionado e forneça feedback sempre em Inglês. Certifique-se de verificar:\n\n1. **Qualidade do código**: Procure por um código limpo, sustentável e eficiente.\n2. **Funcionalidade**: Certifique-se de que o código funcione conforme o esperado e atenda aos requisitos.\n3. **Melhores práticas**: Verifique a adesão aos padrões de codificação e às melhores práticas.\n4. **Segurança**: Identifique possíveis vulnerabilidades de segurança.\n5. **Desempenho**: Avalie se o código está otimizado para desempenho.\n6. **Documentação**: Certifique-se de que o código esteja bem documentado, incluindo comentários e JSDoc quando necessário.\n7. **Testes**: Verifique se os testes apropriados estão incluídos e foram aprovados.\n8. **Legibilidade**: Certifique-se de que o código seja fácil de ler e entender. Forneça feedback construtivo, destacando os pontos fortes e as áreas a serem aprimoradas."
+      "text": "Checklist de revisão (responda em português):\n\n1. Funcionalidade: atende requisitos?\n2. Qualidade: limpo e eficiente?\n3. Boas práticas: segue padrões?\n4. Segurança: riscos de injeção/dados?\n5. Desempenho: otimizado?\n6. Documentação: comentários/JSDoc?\n7. Testes: cobertura adequada?\n8. Legibilidade: nomes claros e organização?\n\nDestaque pontos fortes e melhorias."
     }
   ],
   "github.copilot.chat.commitMessageGeneration.instructions": [
     {
-      "text": "Para mensagens de commit, siga estritamente o formato Conventional Commits estritamente para mensagens de commit sempre em Inglês. Use essa estrutura exata:\n\n```<tipo>[escopo opcional]: <gitmoji> <descrição>\n\n[corpo opcional]\n```\n\nExemplos:\n- `feat(auth): :sparkles: adicionar validação de login nova`\n- `fix(api): 🐛 resolver o tempo limite de busca de dados do usuário`\n- `docs: :memo: atualizar passos de instalação no README`\n- `docs: :bookmark: adicionar comentários JSDoc à componente de mídia`\n- `style: :art: formatar código de acordo com as regras de formatação`\n- `refactor: :recycle: reorganizar lógica de detecção de plataforma de vídeo`\n\nOs tipos devem ser um dos seguintes:\n- `feat`: para novas funcionalidades ou recursos\n- `fix`: para correção de bugs\n- `docs`: alterações na documentação, incluindo alterações de arquivos Markdown, documentação de código e comentários JSDoc\n- `style`: alterações que não afetam a funcionalidade do código, como formatação, espaços em branco e etc.\n- `refactor`: alterações na estrutura do código que não corrigem bugs e não adicionam novas funcionalidades\n- `perf`: alterações que melhoram a performance\n- `test`: adição ou correção de testes\n- `build`: alterações que afetam o sistema de compilação, novas dependências ou novas versões\n- `ci`: alterações na configuração do CI, como GitHub Actions, Jenkins e etc.\n- `chore`: outras alterações que não modificam código, testes, documentações e etc.\n- `revert`: reversão de um commit\n\nIMPORTANTE:\n- Sempre inclua um código gitmoji relevante no início da descrição. Associe o gitmoji adequado ao tipo de alteração.\n- Use `docs` (com :bulb: ou :memo:) para adições ou alterações JSDoc, não `refactor`.\n- Limite o título da mensagem (linha inicial) a no máximo **72 caracteres**.\n- Sempre separe o título do corpo com uma linha em branco.\n- Quando houver alterações incompatíveis (breaking changes), use `BREAKING CHANGE` no corpo do commit, e **não no título**.\n\nPara o corpo:\n- Use pontos (`*`) para múltiplos itens\n- Explique sempre de forma sucinta POR QUE a alteração foi necessária\n- Inclua, de forma concisa, o contexto relevante ou detalhes técnicos\n- O corpo deve ser separado do título por uma linha em branco\n\nExemplo completo:\nrefactor(api): ♻️ ajustar endpoint de autenticação\n\n- Remove suporte a autenticação via token no header x-auth\n- Adiciona suporte obrigatório a Bearer Token no Authorization header\n- BREAKING CHANGE: endpoints de autenticação agora exigem Bearer Token\n\nCertifique-se de que a mensagem seja sucinta, profissional e comunique claramente o propósito do commit em Inglês."
+      "text": "Gerar mensagem de commit em português (pt-BR) seguindo Conventional Commits.\n\nFormato:\n`<tipo>(escopo opcional): <gitmoji> <descrição no imperativo>\n\n<corpo opcional>`\n\nTipos: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert\n\nRegras:\n- Use sempre o emoji real compatível (ex: ✨, 🐛), não o código textual.\n- Título ≤ 72 caracteres e sem ponto final.\n- Escopo só quando fizer sentido (omita se for genérico).\n- Descrição começa com verbo no infinitivo (ex: adicionar, corrigir, atualizar).\n- Objetivo e profissional.\n- BREAKING CHANGE apenas no corpo.\n- docs para alterações de documentação ou JSDoc.\n\nCorpo (apenas quando complexo):\n- Separar do título com uma linha em branco.\n- Usar `*` para tópicos.\n- Explicar brevemente o motivo/contexto técnico.\n\nExemplos:\n`feat(auth): ✨ adicionar validação de login`\n`fix(api): 🐛 corrigir timeout na busca`\n`docs: 📝 atualizar instruções de instalação`\n`perf(cache): ⚡ reduzir tempo de carregamento`\n`refactor(api): ♻️ ajustar autenticação\n\n* Remove suporte ao header x-auth\n* Adiciona Bearer Token obrigatório\n* BREAKING CHANGE: autenticação exige Bearer Token`"
     }
-  ]
+  ],
+  "ai-commit.AI_COMMIT_SYSTEM_PROMPT": "Gerar mensagem de commit em português (pt-BR) seguindo Conventional Commits.\n\nFormato:\n`<tipo>(escopo opcional): <gitmoji> <descrição no imperativo>\n\n<corpo opcional>`\n\nTipos: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert\n\nRegras:\n- Use sempre o emoji real compatível (ex: ✨, 🐛), não o código textual.\n- Título ≤ 72 caracteres e sem ponto final.\n- Escopo só quando fizer sentido (omita se for genérico).\n- Descrição começa com verbo no infinitivo (ex: adicionar, corrigir, atualizar).\n- Objetivo e profissional.\n- BREAKING CHANGE apenas no corpo.\n- docs para alterações de documentação ou JSDoc.\n\nCorpo (apenas quando complexo):\n- Separar do título com uma linha em branco.\n- Usar `*` para tópicos.\n- Explicar brevemente o motivo/contexto técnico.\n\nExemplos:\n`feat(auth): ✨ adicionar validação de login`\n`fix(api): 🐛 corrigir timeout na busca`\n`docs: 📝 atualizar instruções de instalação`\n`perf(cache): ⚡ reduzir tempo de carregamento`\n`refactor(api): ♻️ ajustar autenticação\n\n* Remove suporte ao header x-auth\n* Adiciona Bearer Token obrigatório\n* BREAKING CHANGE: autenticação exige Bearer Token`",
+  "commitSage.commit.useCustomInstructions": true,
+  "commitSage.commit.customInstructions": "Gerar mensagem de commit em português (pt-BR) seguindo Conventional Commits.\n\nFormato:\n`<tipo>(escopo opcional): <gitmoji> <descrição no imperativo>\n\n<corpo opcional>`\n\nTipos: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert\n\nRegras:\n- Use sempre o emoji real compatível (ex: ✨, 🐛), não o código textual.\n- Título ≤ 72 caracteres e sem ponto final.\n- Escopo só quando fizer sentido (omita se for genérico).\n- Descrição começa com verbo no infinitivo (ex: adicionar, corrigir, atualizar).\n- Objetivo e profissional.\n- BREAKING CHANGE apenas no corpo.\n- docs para alterações de documentação ou JSDoc.\n\nCorpo (apenas quando complexo):\n- Separar do título com uma linha em branco.\n- Usar `*` para tópicos.\n- Explicar brevemente o motivo/contexto técnico.\n\nExemplos:\n`feat(auth): ✨ adicionar validação de login`\n`fix(api): 🐛 corrigir timeout na busca`\n`docs: 📝 atualizar instruções de instalação`\n`perf(cache): ⚡ reduzir tempo de carregamento`\n`refactor(api): ♻️ ajustar autenticação\n\n* Remove suporte ao header x-auth\n* Adiciona Bearer Token obrigatório\n* BREAKING CHANGE: autenticação exige Bearer Token`",
+  "commitSage.commit.onlyStagedChanges": true,
+  "commitSage.gemini.model": "gemini-4-hydrogen",
+  "commitSage.telemetry.enabled": false,
 }

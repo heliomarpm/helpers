@@ -589,6 +589,10 @@ describe("Format Class", () => {
 		it("handles decimal numbers", () => {
 			expect(Format.abbreviateNumber(1234.56)).toBe("1.23K");
 		});
+
+		it("promotes to the next tier when rounding overflows", () => {
+			expect(Format.abbreviateNumber(999999, { fractionDigits: 2, removeEndZero: true })).toBe("1M");
+		});
 	});
 
 	describe("titleCase", () => {
@@ -780,6 +784,19 @@ describe("Format Class", () => {
 			const variable = "World";
 
 			expect(() => Format.interpolate(template, variable)).toThrowError("No placeholders found in template");
+		});
+
+		it("interpolates named and nested placeholders from an object", () => {
+			expect(Format.interpolate("Hello, {name}!", { name: "World" })).toBe("Hello, World!");
+			expect(Format.interpolate("Hello, { user.name }!", { user: { name: "Ana" } })).toBe("Hello, Ana!");
+		});
+
+		it("throws for missing, null, undefined, or prototype named placeholders", () => {
+			expect(() => Format.interpolate("Hello, {missing}!", { name: "World" })).toThrowError('Placeholder "missing" not found in values');
+			expect(() => Format.interpolate("Hello, {user.age}!", { user: { name: "Ana" } })).toThrowError('Placeholder "user.age" not found in values');
+			expect(() => Format.interpolate("Hello, {name}!", { name: null })).toThrowError('Placeholder "name" has no value');
+			expect(() => Format.interpolate("Hello, {name}!", { name: undefined })).toThrowError('Placeholder "name" has no value');
+			expect(() => Format.interpolate("Hello, {constructor}!", {})).toThrowError('Placeholder "constructor" not found in values');
 		});
 	});
 });

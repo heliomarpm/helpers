@@ -1,32 +1,28 @@
 <div id="top" align="center">
-<h1>
+  <p>🇺🇸 English | 🇧🇷 <a href="README.pt-BR.md">Português</a></p>
+
   <img src="./logo.png" alt="Helpers Library" width="128" />  
-  <br>Helpers Library <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32"/></a>
+  <h1>Helpers Library <a href="https://navto.me/heliomarpm" target="_blank"><img src="https://navto.me/assets/navigatetome-brand.png" width="32"/></a></h1>
 
-[![Test][url-test-badge]][url-test]
-[![Coverage][url-coverage-badge]][url-coverage-report]
-[![DeepScan grade][url-deepscan-badge]][url-deepscan]
-[![CodeFactor][url-codefactor-badge]][url-codefactor]
+  <p>
+    <strong>`Helpers`</strong> is a collection of TypeScript utility functions for formatting, type checking, conversion and everyday tasks, with first-class support for Brazilian documents and formats: CPF, CNPJ (including the new **alphanumeric CNPJ**), CEP, phone numbers and amounts written out in words.
+  </p>
 
-[![NPM version][url-npm-badge]][url-npm]
-[![Downloads][url-downloads-badge]][url-downloads]
+  [![CodeFactor][url-codefactor-badge]][url-codefactor]
+  [![Test][url-test-badge]][url-test]
+  [![Coverage][url-coverage-badge]][url-coverage-report]
+  ![Stack][stack-badge]
+  [![License][url-license-badge]][url-license]
 
-  <!-- ![lodash](https://img.shields.io/github/package-json/dependency-version/heliomarpm/helpers/lodash)   -->
-</h1>
+  [![NPM Version][url-npm-badge]][url-npm]
+  [![Downloads][url-downloads-badge]][url-downloads]
+  [![Downloads][url-downloads-badge-m]][url-downloads]
 
-<div class="badges">
-
-[![PayPal][url-paypal-badge]][url-paypal]
-[![Ko-fi][url-kofi-badge]][url-kofi]
-[![Liberapay][url-liberapay-badge]][url-liberapay]
-[![GitHub Sponsors][url-github-sponsors-badge]][url-github-sponsors]
+  <!-- <p>
+    <a href="https://error-tracker-php.vercel.app"><img src="https://img.shields.io/badge/Demo-Testar%20no%20Navegador-00c2ca?style=for-the-badge&logo=vercel&labelColor=1C1E26" alt="Live Demo" /></a>
+  </p> -->
 
 </div>
-</div>
-
-## 📚 About
-
-`Helpers` is a collection of TypeScript utility functions for formatting, type checking, conversion and everyday tasks, with first-class support for Brazilian documents and formats: CPF, CNPJ (including the new **alphanumeric CNPJ**), CEP, phone numbers and amounts written out in words.
 
 > [!NOTE]
 > The Cryptor utility lives in its own package: [@heliomarpm/cryptoh](https://www.npmjs.com/package/@heliomarpm/cryptoh). `Utils.crypto` has been removed; use `cryptoh` instead.
@@ -387,41 +383,39 @@ Utils.compose(fn1, fn2, fn3); // Right-to-left composition
 ✅ Zero runtime dependencies | Lightweight & secure  
 🔄 All devDependencies are pinned to exact versions
 
-## 🤝 Contributions and Support
+## 📚 Documentation
 
-There are several ways to contribute:
+- 🤝 **[Contributing](./docs/CONTRIBUTING.md)** — Conventional Commits, and test suite.
+- 📜 **[Code of Conduct](./docs/CODE_OF_CONDUCT.md)** — Community guidelines.
+
+---
+
+## 🤝 Contributing & Support
+
+Contributions are welcome, in various ways:
 
 - ⭐ Star the repository
 - 🐞 Report bugs
-- 💡 Suggest features or new stacks
+- 💡 Suggest features or new handlers
 - 🧾 Improve the documentation
 - 📢 Share the project
 
-To propose an improvement or contribution, please check the [Contribution Guide](https://github.com/heliomarpm/helpers/blob/main/docs/CONTRIBUTING.md).\
-If you need help or have encountered an issue, please refer to the [Support](https://github.com/heliomarpm/helpers/blob/main/docs/SUPPORT.md) page or open an [Issue](https://github.com/heliomarpm/helpers/issues). Please also read the [Code of Conduct](https://github.com/heliomarpm/helpers/blob/main/docs/CODE_OF_CONDUCT.md).
-
-Thanks to everyone who has already contributed:
+_Thanks to everyone who has already contributed:_
 
 [![Contributors](https://contrib.rocks/image?repo=heliomarpm/helpers)](https://github.com/heliomarpm/helpers/graphs/contributors)
 
-###### Created with [contrib.rocks](https://contrib.rocks/image?repo=heliomarpm/helpers)
-
 ## 💵 Support the Project
 
-If you like the project, please consider making a donation to the developer via `GitHub Sponsors`, `Ko-fi`, `PayPal`, or `Liberapay` — the choice is yours. 😉
+If `Helpers` helps you, consider supporting its development:
 
-<div class="badges">
-
+[![GitHub Sponsors][url-github-sponsors-badge]][url-github-sponsors]
 [![PayPal][url-paypal-badge]][url-paypal]
 [![Ko-fi][url-kofi-badge]][url-kofi]
 [![Liberapay][url-liberapay-badge]][url-liberapay]
-[![GitHub Sponsors][url-github-sponsors-badge]][url-github-sponsors]
-
-</div>
 
 ## 📝 License
 
-Distributed under the [MIT](https://github.com/heliomarpm/helpers/blob/main/LICENSE) license © [Heliomar P. Marques](https://github.com/heliomarpm). [🔝](#top)
+Distributed under the [MIT License](https://github.com/heliomarpm/helpers/blob/main/LICENSE) license © [Heliomar P. Marques](https://github.com/heliomarpm). [🔝](#top)
 
 Feel free to use, customize, and extend these capabilities within your own development environments.
 
@@ -442,7 +436,7 @@ Feel free to use, customize, and extend these capabilities within your own devel
 [url-test-badge]: https://github.com/heliomarpm/helpers/actions/workflows/0.test.yml/badge.svg
 [url-coverage-badge]: https://img.shields.io/endpoint?url=https://heliomarpm.github.io/helpers/coverage/coverage-badge.json
 [url-coverage-report]: https://heliomarpm.github.io/helpers/coverage
-[url-codeql]: https://github.com/heliomarpm/helpers/actions/workflows/codeql.yml/badge.svg 
+[url-codeql]: https://github.com/heliomarpm/helpers/actions/workflows/codeql.yml/badge.svg
 
 <!-- https://img.shields.io/endpoint?url=https://heliomarpm.github.io/helpers/coverage-badge.json&label=coverage&suffix=%25 -->
 
@@ -453,5 +447,10 @@ Feel free to use, customize, and extend these capabilities within your own devel
 [url-deepscan-badge]: https://deepscan.io/api/teams/19612/projects/28935/branches/933374/badge/grade.svg
 [url-downloads]: http://badge.fury.io/js/@heliomarpm/helpers.svg
 [url-downloads-badge]: https://img.shields.io/npm/d18m/@heliomarpm/helpers.svg
+[url-downloads-badge-m]: https://img.shields.io/npm/dm/@heliomarpm/helpers.svg
 [url-npm]: https://www.npmjs.com/package/@heliomarpm/helpers
 [url-npm-badge]: https://img.shields.io/npm/v/@heliomarpm/helpers.svg
+
+[stack-badge]: https://img.shields.io/github/package-json/dependency-version/heliomarpm/helpers/dev/typescript
+[url-license]: https://github.com/heliomarpm/helpers/blob/main/LICENSE
+[url-license-badge]: https://img.shields.io/badge/License-MIT-green.svg

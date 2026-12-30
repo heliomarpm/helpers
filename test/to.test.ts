@@ -21,8 +21,17 @@ describe("To", () => {
 		it("deve converter strings para booleanos corretos", () => {
 			expect(To.boolean("true")).toBe(true);
 			expect(To.boolean("True")).toBe(true);
+			expect(To.boolean("  TRUE  ")).toBe(true);
 			expect(To.boolean("false")).toBe(false);
 			expect(To.boolean("randomString")).toBe(false);
+		});
+
+		it("deve preservar booleanos e converter null/undefined/vazio", () => {
+			expect(To.boolean(true)).toBe(true);
+			expect(To.boolean(false)).toBe(false);
+			expect(To.boolean(null)).toBe(false);
+			expect(To.boolean(undefined)).toBe(false);
+			expect(To.boolean("")).toBe(false);
 		});
 	});
 
@@ -95,6 +104,18 @@ describe("To", () => {
 			const result = To.date(date);
 			expect(result).toBeInstanceOf(Date);
 			expect(result.getTime()).toBe(date.getTime());
+		});
+
+		it("should convert a Brazilian dd/MM/yyyy date string", () => {
+			const result = To.date("01/08/2023");
+			expect(result.getFullYear()).toBe(2023);
+			expect(result.getMonth()).toBe(7);
+			expect(result.getDate()).toBe(1);
+
+			const withTime = To.date("01/08/2023 14:30:15");
+			expect(withTime.getHours()).toBe(14);
+			expect(withTime.getMinutes()).toBe(30);
+			expect(withTime.getSeconds()).toBe(15);
 		});
 
 		it("should convert a number to a Date object", () => {

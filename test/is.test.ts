@@ -719,6 +719,20 @@ describe("Is", () => {
 		it("should return false for an invalid UUID with non-hexadecimal characters", () => {
 			expect(Is.uuid("12345678-1234-1234-1234-12345678901g")).toBe(false);
 		});
+
+		it("should return false for non-string inputs", () => {
+			expect(Is.uuid(null as never)).toBe(false);
+			expect(Is.uuid(123 as never)).toBe(false);
+		});
+
+		it("should validate specific UUID versions", () => {
+			const v4 = Utils.UUIDv4();
+			const v7 = Utils.UUIDv7();
+			expect(Is.uuid(v4, 4)).toBe(true);
+			expect(Is.uuid(v4, 7)).toBe(false);
+			expect(Is.uuid(v7, 7)).toBe(true);
+			expect(Is.uuid(v7, 4)).toBe(false);
+		});
 	});
 
 	describe("function", () => {
